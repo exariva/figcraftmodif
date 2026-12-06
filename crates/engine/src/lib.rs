@@ -614,6 +614,8 @@ mod pen_undo_tests;
 #[cfg(test)]
 mod pen_vector_edit_tests;
 #[cfg(test)]
+mod pencil_recognize_tests;
+#[cfg(test)]
 mod pencil_shift_tests;
 #[cfg(test)]
 mod penpot_export_tests;
@@ -827,6 +829,8 @@ mod vector_path_set_tests;
 mod version_preview_tests;
 #[cfg(test)]
 mod version_tests;
+#[cfg(test)]
+mod curvature_view_tests;
 #[cfg(test)]
 mod view_autopan_tests;
 #[cfg(test)]

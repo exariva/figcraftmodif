@@ -259,7 +259,8 @@ impl Session {
                 self.tool.highlighter_preview = None;
                 // The stroke ends where the button came up, even without a move to get there.
                 pencil_add(&mut points, &mut pressure, ev);
-                self.pencil_finish(&points, &pressure)?;
+                // Shift and Ctrl together turn the stroke into the clean shape it was meant to be.
+                self.pencil_finish(&points, &pressure, ev.shift && ev.ctrl)?;
             }
             Gesture::Connect { from, start } => self.connect_up(ev, from, start)?,
             Gesture::Erase { .. } => self.erase_up()?,

@@ -17,6 +17,7 @@ use crate::theme::{COMPONENT, Tokens, doc_c32, regular, semibold};
 mod autopan;
 mod background;
 mod builder;
+mod curvature_comb;
 mod drag_sprite;
 pub(crate) mod input;
 pub(crate) use input::release_fields_for_press;

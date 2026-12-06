@@ -71,6 +71,10 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     if view.mask_outlines || view.frame_outlines || view.show_slices {
         view_outlines(app, painter, t, ds, &doc);
     }
+    // The curvature comb on the selected shapes (View ▸ Curvature comb).
+    if view.show_curvature {
+        super::curvature_comb::draw(app, painter, &doc, &sel, zoom, accent(painter));
+    }
     // Drop target / insertion indicator.
     let ov = &app.session.tool.overlay;
     if let Some(d) = ov.drop_target

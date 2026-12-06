@@ -98,6 +98,7 @@ pub static MENU: &[MenuItem] = &[
     m!("View", "Layout grids", "view.layoutGrids"),
     m!("View", "Rulers", "view.rulers"),
     m!("View", "Slices", "view.slices"),
+    m!("View", "Curvature comb", "view.curvatureComb"),
     m!("View", "Comments", "view.comments"),
     m!("View", "Multiplayer cursors", "view.multiplayerCursors"),
     m!("View", SEP, ""),

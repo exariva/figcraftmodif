@@ -309,7 +309,7 @@ impl Session {
         Ok(())
     }
 
-    pub(super) fn pencil_finish(&mut self, points: &[Point], pressure: &[Option<f32>]) -> Result<()> {
+    pub(super) fn pencil_finish(&mut self, points: &[Point], pressure: &[Option<f32>], recognize: bool) -> Result<()> {
         if points.len() < 2 {
             return Ok(());
         }
@@ -328,6 +328,11 @@ impl Session {
         let ink = self.tool.pencil_ink;
         let (color, weight) = (ink.color.unwrap_or(super::handles::pencil_color(self.doc()?, parent)), ink.weight);
         let mut props = json!({"fills": [], "strokes": [color.to_css_hex()], "strokeWeight": weight, "strokeCap": "round", "strokeJoin": "round", "strokeAlign": "center"});
+        // With Shift and Ctrl held, a stroke that looks like a line, rectangle, ellipse or regular
+        // polygon becomes that clean shape; any other stroke is kept as drawn.
+        if recognize && self.pencil_recognized(points, parent, &props)? {
+            return Ok(());
+        }
         // Pen pressure becomes the stroke's width profile (brushes follow it too).
         if let Some(points) = pressure_profile(points, pressure) {
             props["widthProfile"] = json!(points);
@@ -340,6 +345,63 @@ impl Session {
             &json!({"type": "vector", "path": local.to_svg(), "closed": false, "parent": parent, "name": "Vector", "props": props}),
         )?;
         Ok(())
+    }
+
+    /// Make the clean shape a rough Pencil stroke was meant to be (`figcraft_geom::recognize`):
+    /// true when one was made, false when the stroke is not a recognisable shape (it is then kept
+    /// as drawn). `props` is the look the stroke would have had.
+    fn pencil_recognized(&mut self, points: &[Point], parent: NodeId, props: &serde_json::Value) -> Result<bool> {
+        use figcraft_geom::recognize::{Recognized, recognize};
+        use figcraft_geom::{BezPath, Shape};
+        let inv = self.doc()?.world_transform(parent).inverse();
+        let local: Vec<Point> = points.iter().map(|p| inv * *p).collect();
+        let about = |rect: figcraft_geom::Rect, deg: f64, mut path: BezPath| {
+            let c = rect.center().to_vec2();
+            path.apply_affine(Affine::translate(c) * Affine::rotate(deg.to_radians()) * Affine::translate(-c));
+            path
+        };
+        let (params, path, closed) = match recognize(&local) {
+            Some(Recognized::Rectangle { rect, rotation }) if rotation.abs() < 1e-6 => {
+                (json!({"type": "rectangle", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Rectangle"}), None, true)
+            }
+            Some(Recognized::Ellipse { rect, rotation }) if rotation.abs() < 1e-6 => {
+                (json!({"type": "ellipse", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Ellipse"}), None, true)
+            }
+            Some(Recognized::Rectangle { rect, rotation }) => (json!({}), Some(about(rect, rotation, rect.to_path(0.1))), true),
+            Some(Recognized::Ellipse { rect, rotation }) => {
+                (json!({}), Some(about(rect, rotation, figcraft_geom::kurbo::Ellipse::from_rect(rect).to_path(0.1))), true)
+            }
+            Some(Recognized::Line { a, b }) => {
+                let mut path = BezPath::new();
+                path.move_to(a);
+                path.line_to(b);
+                (json!({}), Some(path), false)
+            }
+            Some(Recognized::Polygon { center, radius, sides, rotation }) if sides >= 3 => {
+                let mut path = BezPath::new();
+                for i in 0..sides {
+                    let a = (rotation + 360.0 * f64::from(i) / f64::from(sides)).to_radians();
+                    let v = Point::new(center.x + radius * a.sin(), center.y - radius * a.cos());
+                    if i == 0 {
+                        path.move_to(v);
+                    } else {
+                        path.line_to(v);
+                    }
+                }
+                path.close_path();
+                (json!({}), Some(path), true)
+            }
+            // A scribble (delete what it covers) is not made into a shape here.
+            _ => return Ok(false),
+        };
+        let mut create = match path {
+            Some(path) => json!({"type": "vector", "path": path.to_svg(), "closed": closed, "name": "Vector"}),
+            None => params,
+        };
+        create["parent"] = json!(parent);
+        create["props"] = props.clone();
+        self.execute("node.create", &create)?;
+        Ok(true)
     }
 
     /// The tip the ink cursor (`Cursor::Ink`) shows at page point `p` at `zoom` (screen pixels per page

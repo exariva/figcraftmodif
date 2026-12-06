@@ -595,10 +595,12 @@ pub(crate) fn at_angle_step(last: Point, p: Point, step: f64) -> Point {
 
 /// Add where the pointer is to a Pencil (Marker, Highlighter) stroke: a sample once it has moved
 /// half a screen pixel, or with Shift one straight segment from where the stroke started, at the
-/// nearest 45° step, as the Line tool and the Pen keep theirs (#2447).
+/// nearest 45° step, as the Line tool and the Pen keep theirs (#2447). Shift with Ctrl is the
+/// shape recognition gesture, which needs the whole stroke, so it keeps adding samples.
 fn pencil_add(points: &mut Vec<Point>, pressure: &mut Vec<Option<f32>>, ev: &PointerEvent) {
     let min = 0.5 / ev.zoom.max(1e-6);
     if ev.shift
+        && !ev.ctrl
         && let (Some(&start), Some(&first)) = (points.first(), pressure.first())
     {
         let end = at_angle_step(start, ev.p(), std::f64::consts::FRAC_PI_4);

@@ -32,6 +32,8 @@ pub struct ViewState {
     /// Pixel preview resolution: rendered pixels per page pixel (1 or 2).
     pub pixel_scale: u8,
     pub show_slices: bool,
+    /// Draw the curvature comb on the selected shapes (View ▸ Curvature comb).
+    pub show_curvature: bool,
     pub comments: bool,
     /// Others' cursors in a live session (View ▸ Multiplayer cursors).
     pub multiplayer_cursors: bool,
@@ -67,6 +69,7 @@ impl Default for ViewState {
             pixel_preview: false,
             pixel_scale: 1,
             show_slices: false,
+            show_curvature: false,
             comments: true,
             multiplayer_cursors: true,
             frame_outlines: false,
