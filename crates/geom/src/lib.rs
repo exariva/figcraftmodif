@@ -14,6 +14,8 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 pub mod curvature;
 pub mod measure;
 pub mod recognize;
+pub mod rough;
+pub mod three_point;
 mod simplify;
 mod transform;
 pub use simplify::simplify_path;

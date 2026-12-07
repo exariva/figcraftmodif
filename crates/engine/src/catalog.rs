@@ -260,6 +260,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Vector", "Smooth join selection", "vector.smoothJoin"),
     m!("Vector", "Delete and heal selection", "vector.deleteHeal"),
     m!("Vector", "Simplify vector", "vector.simplify"),
+    m!("Vector", "Roughen", "vector.roughen"),
     m!("Vector", "Reverse path direction", "vector.reverse"),
     m!("Vector", "Offset path", "vector.offset"),
     // Plugins
@@ -301,6 +302,8 @@ pub static MENU: &[MenuItem] = &[
     m!("Tools", "Ellipse", "tool.ellipse"),
     m!("Tools", "Polygon", "tool.polygon"),
     m!("Tools", "Star", "tool.star"),
+    m!("Tools", "3-point rectangle", "tool.threePointRectangle"),
+    m!("Tools", "3-point ellipse", "tool.threePointEllipse"),
     m!("Tools", "Pen", "tool.pen"),
     m!("Tools", "Pencil", "tool.pencil"),
     m!("Tools", "Text", "tool.text"),

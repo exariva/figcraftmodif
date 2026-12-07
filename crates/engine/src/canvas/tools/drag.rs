@@ -448,6 +448,11 @@ impl Session {
                     if self.refused(&ids, false) { Cursor::NotAllowed } else { Cursor::Rotate((ev.p() - c).atan2().to_degrees()) };
                 Ok(())
             }
+            Gesture::ThreePoint => {
+                self.tool.gesture = g;
+                self.three_point_follow(ev);
+                return Ok(());
+            }
             Gesture::Draw { start, id, parent, targets } => {
                 let (start, id, parent, targets) = (*start, *id, *parent, targets.clone());
                 self.tool.gesture = g;

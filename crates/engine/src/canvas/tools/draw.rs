@@ -247,6 +247,7 @@ impl Session {
                     self.set_tool(ToolId::Move);
                 }
             }
+            Gesture::ThreePoint => self.three_point_up(ev),
             Gesture::Pan { .. } => {
                 self.tool.overlay.cursor = Cursor::Grab;
                 if let Some(t) = self.tool.temp_from.take() {

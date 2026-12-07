@@ -520,7 +520,8 @@ fn main() -> eframe::Result {
         // The Launcher keeps the Nightly on the version it installed.
         fig.disable_updates();
     } else {
-        fig.set_startup_update_check(true);
+        // This is our own build: never offer to replace it with the official release.
+        fig.disable_updates();
     }
     let own_roots = roots.is_some();
     let files = file_watch::Watch::start(wake(&ctx_slot), roots.clone());

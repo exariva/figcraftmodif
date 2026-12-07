@@ -43,6 +43,10 @@ icons! {
     Ellipse,
     Polygon,
     Star,
+    /// A tilted rectangle with the three points that make it.
+    ThreePointRectangle,
+    /// A tilted ellipse with the three points that make it.
+    ThreePointEllipse,
     Image,
     /// A layer with a video fill: the image mark's frame with a play triangle in it.
     Video,

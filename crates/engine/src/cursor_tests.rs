@@ -98,6 +98,8 @@ fn each_tool_has_its_cursor_by_modifier_and_what_is_under_the_pointer() {
         (ToolId::Ellipse, NONE, EMPTY, Crosshair, "ellipse"),
         (ToolId::Polygon, NONE, EMPTY, Crosshair, "polygon"),
         (ToolId::Star, NONE, EMPTY, Crosshair, "star"),
+        (ToolId::ThreePointRectangle, NONE, EMPTY, Crosshair, "3-point rectangle"),
+        (ToolId::ThreePointEllipse, NONE, EMPTY, Crosshair, "3-point ellipse"),
         (ToolId::Pencil, NONE, EMPTY, Ink, "the pencil shows its round tip"),
         (ToolId::Text, NONE, EMPTY, Crosshair, "the Text tool makes a text where it is pressed"),
         (ToolId::Text, NONE, ON_SQUARE, Crosshair, "over a shape too"),

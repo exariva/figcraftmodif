@@ -759,6 +759,8 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("tool.ellipse", "Ellipse", "{}", false, |s, _| tool(s, ToolId::Ellipse)),
         spec!("tool.polygon", "Polygon", "{}", false, |s, _| tool(s, ToolId::Polygon)),
         spec!("tool.star", "Star", "{}", false, |s, _| tool(s, ToolId::Star)),
+        spec!("tool.threePointRectangle", "3-point rectangle", "{}", false, |s, _| tool(s, ToolId::ThreePointRectangle)),
+        spec!("tool.threePointEllipse", "3-point ellipse", "{}", false, |s, _| tool(s, ToolId::ThreePointEllipse)),
         spec!("tool.pen", "Pen", "{}", false, |s, _| tool(s, ToolId::Pen)),
         spec!("tool.pencil", "Pencil", "{}", false, |s, _| tool(s, ToolId::Pencil)),
         spec!("tool.text", "Text", "{}", false, |s, _| tool(s, ToolId::Text)),

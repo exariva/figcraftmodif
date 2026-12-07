@@ -80,6 +80,8 @@ const SHAPE: Group = Group::tools(
         (ToolId::Ellipse, Icon::Ellipse),
         (ToolId::Polygon, Icon::Polygon),
         (ToolId::Star, Icon::Star),
+        (ToolId::ThreePointRectangle, Icon::ThreePointRectangle),
+        (ToolId::ThreePointEllipse, Icon::ThreePointEllipse),
     ],
 );
 const TEXT: Group = Group::tools("text", tr_noop("Text"), &[(ToolId::Text, Icon::Text), (ToolId::TextOnPath, Icon::TextOnPath)]);

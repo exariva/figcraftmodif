@@ -360,6 +360,24 @@ fn draw(p: &P, icon: Icon) {
         Ellipse => p.circle(8.0, 8.0, 5.5),
         Polygon => p.poly(&[(8.0, 2.5), (13.5, 12.5), (2.5, 12.5)], true),
         Star => star(p),
+        ThreePointRectangle => {
+            p.poly(&[(2.5, 10.0), (10.0, 7.3), (11.7, 12.0), (4.2, 14.7)], true);
+            for (x, y) in [(2.5, 10.0), (10.0, 7.3), (11.7, 12.0)] {
+                p.dot(x, y, 0.95);
+            }
+        }
+        ThreePointEllipse => {
+            let (tilt, cx, cy) = (-0.35_f32, 8.0_f32, 8.6_f32);
+            let at = |t: f32| {
+                let (x, y) = (5.8 * t.cos(), 3.0 * t.sin());
+                (cx + x * tilt.cos() - y * tilt.sin(), cy + x * tilt.sin() + y * tilt.cos())
+            };
+            p.path(&(0..24).map(|i| at(TAU * i as f32 / 24.0)).collect::<Vec<_>>(), true);
+            for t in [0.0, PI, FRAC_PI_2] {
+                let (x, y) = at(t);
+                p.dot(x, y, 0.95);
+            }
+        }
         Image => {
             p.rect(2.5, 3.5, 13.5, 12.5, 1.0);
             p.poly(&[(2.5, 11.5), (6.0, 8.0), (9.0, 11.0), (10.5, 9.5), (13.5, 12.5)], false);

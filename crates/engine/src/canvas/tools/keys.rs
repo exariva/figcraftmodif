@@ -122,6 +122,10 @@ impl Session {
         if self.live_unfollow() {
             return Ok(());
         }
+        if self.tool.three_point.is_some() {
+            self.three_point_cancel();
+            return Ok(());
+        }
         if self.tool.pen.is_some() {
             return self.pen_end();
         }

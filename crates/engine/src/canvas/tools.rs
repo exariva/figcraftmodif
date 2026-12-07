@@ -26,7 +26,9 @@ mod handles;
 mod keys;
 mod pen;
 mod pointer;
+mod threepoint;
 
+pub(crate) use threepoint::ThreePointDraft;
 pub(crate) use handles::DRAG_SLOP_PX;
 #[cfg(test)]
 pub(crate) use handles::scale_factor;
@@ -53,6 +55,8 @@ pub enum ToolId {
     Ellipse,
     Polygon,
     Star,
+    ThreePointRectangle,
+    ThreePointEllipse,
     Pen,
     Pencil,
     Text,
@@ -75,7 +79,7 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 30] = [
+    pub const ALL: [ToolId; 32] = [
         ToolId::Move,
         ToolId::Scale,
         ToolId::Hand,
@@ -88,6 +92,8 @@ impl ToolId {
         ToolId::Ellipse,
         ToolId::Polygon,
         ToolId::Star,
+        ToolId::ThreePointRectangle,
+        ToolId::ThreePointEllipse,
         ToolId::Pen,
         ToolId::Pencil,
         ToolId::Text,
@@ -121,6 +127,8 @@ impl ToolId {
             ToolId::Ellipse => "ellipse",
             ToolId::Polygon => "polygon",
             ToolId::Star => "star",
+            ToolId::ThreePointRectangle => "threePointRectangle",
+            ToolId::ThreePointEllipse => "threePointEllipse",
             ToolId::Pen => "pen",
             ToolId::Pencil => "pencil",
             ToolId::Text => "text",
@@ -163,6 +171,8 @@ impl ToolId {
             ToolId::Ellipse => "Ellipse",
             ToolId::Polygon => "Polygon",
             ToolId::Star => "Star",
+            ToolId::ThreePointRectangle => "3-point rectangle",
+            ToolId::ThreePointEllipse => "3-point ellipse",
             ToolId::Pen => "Pen",
             ToolId::Pencil => "Pencil",
             ToolId::Text => "Text",
@@ -381,6 +391,10 @@ pub struct Overlay {
     /// Pen tool: where the last anchor's out handle ends, when it has one: the rubber band is the
     /// curve a click would make, leaving along it.
     pub rubber_handle: Option<[f64; 2]>,
+    /// A 3-point rectangle or ellipse being drawn: its outline so far (page x, y), closed or open
+    /// (the base alone is an open line).
+    pub outline: Vec<[f64; 2]>,
+    pub outline_closed: bool,
     /// Frame/section the pointer is drawing or dropping into (highlighted).
     pub drop_target: Option<NodeId>,
     /// Boards: the object a stamp would stick to, under the stamp tool's pointer or a stamp being
@@ -459,6 +473,9 @@ pub(crate) struct ResizeStart {
 pub(crate) enum Gesture {
     #[default]
     None,
+    /// The press that starts a 3-point rectangle or ellipse: dragging draws its base, and letting
+    /// go sets the base's end (the draft itself is `ToolState::three_point`).
+    ThreePoint,
     Marquee {
         start: Point,
         /// Shift: toggle what it touches in the selection it started from (`base`).
@@ -655,6 +672,8 @@ pub struct ToolState {
     pub(crate) highlighter_preview: Option<HighlighterPreview>,
     pub overlay: Overlay,
     pub pen: Option<PenPath>,
+    /// The 3-point rectangle or ellipse being drawn: the base so far (kept between presses).
+    pub(crate) three_point: Option<ThreePointDraft>,
     /// Tool to return to after a temporary tool (space → hand).
     pub temp_from: Option<ToolId>,
     /// Last click (for double-click detection by agents that only send downs).

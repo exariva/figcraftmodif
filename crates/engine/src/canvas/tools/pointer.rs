@@ -115,6 +115,7 @@ impl Session {
         }
         self.tool.tool = t;
         self.tool.gesture = Gesture::None;
+        self.tool.three_point = None;
         self.tool.highlighter_preview = None;
         self.tool.pick_only = false;
         // The tool's cursor shows before the pointer moves.
@@ -214,6 +215,7 @@ impl Session {
                 }
                 ToolId::Annotation => self.annotation_down(ev),
                 ToolId::Eyedropper => self.eyedrop(ev),
+                ToolId::ThreePointRectangle | ToolId::ThreePointEllipse => self.three_point_down(ev),
                 t if t.on_boards() => self.board_down(ev),
                 t if t.draws_shape() => self.draw_down(ev),
                 _ => Ok(()),
@@ -258,6 +260,7 @@ impl Session {
 
     pub(super) fn hover(&mut self, ev: &PointerEvent) -> Result<()> {
         let tool = self.acting_tool();
+        self.three_point_follow(ev);
         let ds = self.ds()?;
         let (doc, sel, page) = (ds.doc.clone(), ds.selection.clone(), ds.page);
         let mut cursor = tool.cursor();

@@ -71,6 +71,8 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     if view.mask_outlines || view.frame_outlines || view.show_slices {
         view_outlines(app, painter, t, ds, &doc);
     }
+    // The 3-point rectangle or ellipse being drawn.
+    three_point_outline(app, painter, accent(painter));
     // The curvature comb on the selected shapes (View ▸ Curvature comb).
     if view.show_curvature {
         super::curvature_comb::draw(app, painter, &doc, &sel, zoom, accent(painter));
@@ -525,6 +527,25 @@ fn crosshair_overlay(app: &FigApp, painter: &egui::Painter) {
         painter.line_segment([c + d * 3.0, c + d * 12.0], stroke(col, 1.5));
     }
     painter.circle_stroke(c, 3.0, stroke(col, 1.5));
+}
+
+/// The outline of the 3-point shape being drawn: the base alone as a line with its two ends marked,
+/// then the shape it would make.
+fn three_point_outline(app: &FigApp, painter: &egui::Painter, colour: Color32) {
+    let ov = &app.session.tool.overlay;
+    if ov.outline.len() < 2 {
+        return;
+    }
+    let pts: Vec<Pos2> = ov.outline.iter().map(|[x, y]| app.to_screen(*x, *y)).collect();
+    let line = egui::Stroke::new(1.5, colour);
+    if ov.outline_closed {
+        painter.add(Shape::closed_line(pts, line));
+    } else {
+        for p in &pts {
+            painter.circle_filled(*p, 3.0, colour);
+        }
+        painter.add(Shape::line(pts, line));
+    }
 }
 
 fn pen_overlay(app: &FigApp, painter: &egui::Painter, zoom: f64) {

@@ -159,6 +159,7 @@ pub fn specs() -> Vec<CommandSpec> {
             reverse_loop
         ),
         spec!("vector.simplify", "Simplify vector", "{ids?, tolerance?}", true, simplify),
+        spec!("vector.roughen", "Roughen", "{ids?, size?, detail?, smooth?, seed?}", true, roughen),
         spec!("vector.offset", "Offset path", "{ids?, offset}", true, offset_path),
         spec!("vector.join", "Join selection", "{ids?} (in vector edit mode: joins the selected points)", true, |s, p| {
             crate::vectoredit::join_in_edit_mode(s, false).unwrap_or_else(|| join(s, p))
@@ -1035,6 +1036,61 @@ fn simplify(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     ok()
+}
+
+/// Roughen: redraw each target's outline through many small random bumps, so it looks hand made
+/// (`figcraft_geom::rough`, from TraceDraw). `size` is the largest bump in pixels (default 2),
+/// `detail` the points per 10 pixels of outline (1 to 100, default 3), `smooth` joins them with
+/// curves (default) or corners, and `seed` picks the bumps: the same seed gives the same result.
+/// A shape that is not yet a vector (a rectangle, ellipse, polygon, star, line or boolean group)
+/// is flattened first, as Flatten does.
+fn roughen(s: &mut Session, p: &Value) -> Result<Value> {
+    let size = num_or(p, "size", 2.0);
+    if !size.is_finite() || size < 0.0 {
+        return Err(bad("vector.roughen", "size must be 0 or more"));
+    }
+    let detail = num_or(p, "detail", 3.0).clamp(1.0, 100.0) as u32;
+    let smooth = p.get("smooth").and_then(Value::as_bool).unwrap_or(true);
+    let seed = num_or(p, "seed", 1.0).clamp(0.0, f64::from(u32::MAX)) as u32;
+    let mut out = Vec::new();
+    for id in req_targets("vector.roughen", s, p)? {
+        let needs_flatten = match &s.doc()?.get(id)?.kind {
+            NodeKind::Vector { .. } => false,
+            NodeKind::Rectangle | NodeKind::Ellipse { .. } | NodeKind::Polygon { .. } | NodeKind::Star { .. } | NodeKind::Line | NodeKind::BooleanOp { .. } => {
+                true
+            }
+            _ => continue,
+        };
+        let id = if needs_flatten {
+            let made = s.execute("vector.flatten", &json!({"ids": [id]}))?;
+            let Some(new) = made.get("id").and_then(|v| serde_json::from_value::<NodeId>(v.clone()).ok()) else { continue };
+            new
+        } else {
+            id
+        };
+        let doc = s.doc_mut()?;
+        let n = doc.get_mut(id)?;
+        let smoothing = n.corners.smoothing;
+        let NodeKind::Vector { network } = &mut n.kind else { continue };
+        let source = network.clone();
+        let drawn = figcraft_doc::geometry::drawn_network(&source, smoothing);
+        let rough = figcraft_geom::rough::roughen(&drawn.stroke_path(), size, detail, smooth, seed);
+        let mut net = VectorNetwork::from_path(&rough);
+        if source.regions.is_empty() {
+            // An open line stays a line: no fill appears where there was none.
+            net.regions.clear();
+        } else if source.regions.iter().any(|r| r.winding == WindingRule::EvenOdd) {
+            for region in &mut net.regions {
+                region.winding = WindingRule::EvenOdd;
+            }
+        }
+        *network = net.into();
+        out.push(id);
+    }
+    if !out.is_empty() {
+        s.set_selection(out.clone());
+    }
+    Ok(json!({"ids": out}))
 }
 
 fn offset_path(s: &mut Session, p: &Value) -> Result<Value> {
