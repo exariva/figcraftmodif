@@ -810,6 +810,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("tool.threePointRectangle", "3-point rectangle", "{}", false, |s, _| tool(s, ToolId::ThreePointRectangle)),
         spec!("tool.threePointEllipse", "3-point ellipse", "{}", false, |s, _| tool(s, ToolId::ThreePointEllipse)),
         spec!("tool.pen", "Pen", "{}", false, |s, _| tool(s, ToolId::Pen)),
+        spec!("tool.bspline", "B-Spline", "{}", false, |s, _| tool(s, ToolId::Bspline)),
         spec!("tool.pencil", "Pencil", "{}", false, |s, _| tool(s, ToolId::Pencil)),
         spec!("tool.text", "Text", "{}", false, |s, _| tool(s, ToolId::Text)),
         spec!("tool.textOnPath", "Text on a path", "{}  a click on a shape's or vector's path puts new text on it", false, |s, _| {

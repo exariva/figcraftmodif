@@ -32,7 +32,7 @@ fn preference_actions_open_preferences_without_changing_values() {
 fn menu_entries_collect_required_arguments_before_running() {
     let mut ui = Ui::new(Session::new());
     for (id, expected) in
-        [("text.link", MenuInput::Link(String::new())), ("vector.offset", MenuInput::Offset(0.0)), ("object.moveToPage", MenuInput::MoveToPage)]
+        [("text.link", MenuInput::Link(String::new())), ("vector.offset", MenuInput::Offset(0.0)), ("vector.contour", MenuInput::Contour(Default::default())), ("object.moveToPage", MenuInput::MoveToPage)]
     {
         ui.app.ui.menu_input = None;
         menus::invoke(&mut ui.app, id);

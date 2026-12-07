@@ -392,6 +392,24 @@ fn draw(p: &P, icon: Icon) {
             p.line(8.0, 2.0, 8.0, 7.0);
             p.dot(8.0, 8.8, 1.2);
         }
+        Bspline => {
+            // A smooth curve over four control points, drawn with the control polygon's dots.
+            let curve: Vec<(f32, f32)> = (0..=24)
+                .map(|i| {
+                    let t = i as f32 / 24.0;
+                    let u = 1.0 - t;
+                    (
+                        u * u * u * 2.5 + 3.0 * u * u * t * 6.0 + 3.0 * u * t * t * 10.0 + t * t * t * 13.5,
+                        u * u * u * 12.0 + 3.0 * u * u * t * 4.0 + 3.0 * u * t * t * 12.0 + t * t * t * 4.5,
+                    )
+                })
+                .collect();
+            p.path(&curve, false);
+            p.dot(2.5, 12.0, 1.1);
+            p.dot(6.0, 4.0, 1.1);
+            p.dot(10.0, 12.0, 1.1);
+            p.dot(13.5, 4.5, 1.1);
+        }
         Pencil => {
             p.poly(&[(2.5, 13.5), (3.2, 10.3), (10.5, 3.0), (13.0, 5.5), (5.7, 12.8)], true);
             p.line(9.0, 4.5, 11.5, 7.0);

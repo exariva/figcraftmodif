@@ -261,6 +261,8 @@ pub static MENU: &[MenuItem] = &[
     m!("Vector", "Delete and heal selection", "vector.deleteHeal"),
     m!("Vector", "Simplify vector", "vector.simplify"),
     m!("Vector", "Roughen", "vector.roughen"),
+    m!("Vector", "Contour", "vector.contour"),
+    m!("View", "B-Spline", "tool.bspline"),
     m!("Vector", "Reverse path direction", "vector.reverse"),
     m!("Vector", "Offset path", "vector.offset"),
     // Plugins

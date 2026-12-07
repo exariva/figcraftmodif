@@ -89,7 +89,7 @@ const COMMENT: Group = Group::tools("comment", tr_noop("Comment"), &[(ToolId::Co
 const PEN: Group = Group::tools(
     "pen",
     tr_noop("Drawing tools"),
-    &[(ToolId::Pen, Icon::Pen), (ToolId::Pencil, Icon::Pencil), (ToolId::ShapeBuilder, Icon::ShapeBuilder)],
+    &[(ToolId::Pen, Icon::Pen), (ToolId::Bspline, Icon::Bspline), (ToolId::Pencil, Icon::Pencil), (ToolId::ShapeBuilder, Icon::ShapeBuilder)],
 );
 
 const GROUPS: &[Group] = &[MOVE, FRAME, SHAPE, PEN, TEXT, COMMENT];

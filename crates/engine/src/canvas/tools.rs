@@ -21,6 +21,7 @@ use crate::{Result, Session, textedit};
 
 mod click;
 mod drag;
+mod bspline;
 mod draw;
 mod handles;
 mod keys;
@@ -58,6 +59,7 @@ pub enum ToolId {
     ThreePointRectangle,
     ThreePointEllipse,
     Pen,
+    Bspline,
     Pencil,
     Text,
     TextOnPath,
@@ -79,7 +81,7 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 32] = [
+    pub const ALL: [ToolId; 33] = [
         ToolId::Move,
         ToolId::Scale,
         ToolId::Hand,
@@ -95,6 +97,7 @@ impl ToolId {
         ToolId::ThreePointRectangle,
         ToolId::ThreePointEllipse,
         ToolId::Pen,
+        ToolId::Bspline,
         ToolId::Pencil,
         ToolId::Text,
         ToolId::TextOnPath,
@@ -130,6 +133,7 @@ impl ToolId {
             ToolId::ThreePointRectangle => "threePointRectangle",
             ToolId::ThreePointEllipse => "threePointEllipse",
             ToolId::Pen => "pen",
+            ToolId::Bspline => "bspline",
             ToolId::Pencil => "pencil",
             ToolId::Text => "text",
             ToolId::TextOnPath => "textOnPath",
@@ -174,6 +178,7 @@ impl ToolId {
             ToolId::ThreePointRectangle => "3-point rectangle",
             ToolId::ThreePointEllipse => "3-point ellipse",
             ToolId::Pen => "Pen",
+            ToolId::Bspline => "B-Spline",
             ToolId::Pencil => "Pencil",
             ToolId::Text => "Text",
             ToolId::TextOnPath => "Text on a path",
@@ -352,6 +357,7 @@ impl ToolId {
         match self {
             ToolId::Hand => Cursor::Grab,
             ToolId::Pen => Cursor::Pen(PenCursor::New),
+            ToolId::Bspline => Cursor::Pen(PenCursor::New),
             ToolId::Comment => Cursor::Comment,
             ToolId::Eyedropper => Cursor::Eyedropper,
             ToolId::Pencil | ToolId::Marker | ToolId::Highlighter | ToolId::Eraser => Cursor::Ink,
@@ -673,6 +679,7 @@ pub struct ToolState {
     pub(crate) highlighter_preview: Option<HighlighterPreview>,
     pub overlay: Overlay,
     pub pen: Option<PenPath>,
+    pub bspline: Option<PenPath>,
     /// The 3-point rectangle or ellipse being drawn: the base so far (kept between presses).
     pub(crate) three_point: Option<ThreePointDraft>,
     /// Tool to return to after a temporary tool (space → hand).

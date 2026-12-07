@@ -11,6 +11,7 @@ pub use kurbo::{Affine, BezPath, Point, Rect, Shape, Size, Vec2};
 use kurbo::ParamCurve;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+pub mod bspline;
 pub mod curvature;
 pub mod measure;
 pub mod recognize;

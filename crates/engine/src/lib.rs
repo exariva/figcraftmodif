@@ -844,6 +844,8 @@ mod curvature_view_tests;
 #[cfg(test)]
 mod roughen_tests;
 #[cfg(test)]
+mod contour_tests;
+#[cfg(test)]
 mod three_point_tests;
 #[cfg(test)]
 mod view_autopan_tests;

@@ -48,6 +48,8 @@ icons! {
     /// A tilted ellipse with the three points that make it.
     ThreePointEllipse,
     Image,
+    /// The B-Spline tool: a smooth curve over a control polygon.
+    Bspline,
     /// A layer with a video fill: the image mark's frame with a play triangle in it.
     Video,
     Pen,

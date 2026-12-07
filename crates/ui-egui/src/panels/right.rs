@@ -334,6 +334,9 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     if vector_edit_none && arc_section(app, ui, &shown, &sel) || points_section(app, ui, &shown, &sel) {
         widgets::separator(ui);
     }
+    if contour_section(app, ui, &shown, &sel) {
+        widgets::separator(ui);
+    }
     appearance(app, ui, &shown, &sel);
     widgets::separator(ui);
     if variable_modes(app, ui, &shown, &sel) {
@@ -977,6 +980,33 @@ fn arc_section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) ->
     row(ui, 32.0, |ui| {
         let e = field(app, ui, "arcInner", Icon::ArcRatio, tr("Arc ratio"), ratio, "%");
         app.field(&ids, "arcInner", e, |v| json!((v / 100.0).clamp(0.0, 0.99)));
+    });
+    ui.add_space(8.0);
+    true
+}
+
+/// The options of a selected Contour group (the settings it saved), changed live; plus Refresh (make the
+/// rings again from the shape inside) and Expand (keep the rings, drop the live settings). Returns
+/// whether it showed.
+fn contour_section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) -> bool {
+    let [id] = sel else { return false };
+    let Some(text) = doc.node(*id).and_then(|n| n.plugin_data.get(figcraft_engine::cmd::contour::DATA_KEY)) else { return false };
+    let mut options = crate::dialogs::ContourOptions::from_json(text);
+    widgets::section_header(ui, tr("Contour"), &[], false);
+    let t = Tokens::get(ui.ctx());
+    if crate::dialogs::contour_controls(ui, &t, &mut options) {
+        let mut params = options.params();
+        params["ids"] = json!([id]);
+        app.run("vector.contourUpdate", params);
+    }
+    ui.add_space(4.0);
+    row(ui, 32.0, |ui| {
+        if widgets::button(ui, tr("Refresh"), false, true).clicked() {
+            app.run("vector.contourUpdate", json!({"ids": [id]}));
+        }
+        if widgets::button(ui, tr("Expand"), false, true).clicked() {
+            app.run("vector.contourExpand", json!({"ids": [id]}));
+        }
     });
     ui.add_space(8.0);
     true

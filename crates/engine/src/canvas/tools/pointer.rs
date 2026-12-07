@@ -114,6 +114,12 @@ impl Session {
         {
             log::warn!("finishing the pen path on tool switch: {e}");
         }
+        if self.tool.tool == ToolId::Bspline
+            && t != ToolId::Bspline
+            && let Err(e) = self.bspline_finish()
+        {
+            log::warn!("finishing the b-spline on tool switch: {e}");
+        }
         if !matches!(t, ToolId::Move | ToolId::Scale | ToolId::Hand) && self.ds().is_ok_and(|d| d.vector_edit.is_some()) {
             let _ = crate::vectoredit::end(self);
         }
@@ -213,6 +219,7 @@ impl Session {
                 ToolId::Text => self.text_down(ev),
                 ToolId::TextOnPath => self.text_on_path_down(ev),
                 ToolId::Pen => self.pen_down(ev),
+                ToolId::Bspline => self.bspline_down(ev),
                 ToolId::Pencil => {
                     // The preview draws in the colour the stroke will have (#1741).
                     self.tool.overlay.pen_color = self.pencil_color_at(ev.p()).ok();
@@ -232,7 +239,10 @@ impl Session {
             },
             PointerKind::Move => self.drag(ev),
             PointerKind::Up => self.up(ev),
-            PointerKind::DoubleClick => self.double_click(ev),
+            PointerKind::DoubleClick => match tool {
+                ToolId::Bspline => self.bspline_finish(),
+                _ => self.double_click(ev),
+            },
         }
     }
 

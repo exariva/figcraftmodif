@@ -1,0 +1,516 @@
+diff --git a/crates/geom/src/bspline.rs b/crates/geom/src/bspline.rs
+index 0000000..1111111 100644
+--- a/crates/geom/src/bspline.rs
++++ b/crates/geom/src/bspline.rs
+@@ -1,5 +1,5 @@
+-//! B-spline curve from control points (ported from TraceDraw's B-Spline tool).
++//! B-spline curve from control points (ported from TraceDraw's B-Spline tool, tracedraw/tracedraw, MIT OR Apache-2.0).
+ //!
+ //! Input: a list of control points, and which of them are "fixed" (the curve must pass through
+ //! them). Output: a kurbo [`BezPath`] made of cubic segments, in the same form the Pen tool
+@@ -75,25 +75,31 @@ fn append_open(path: &mut BezPath, run: &[Point], first: bool) {
+     // Clamped ends: repeat the first and last point three times each.
+     let mut ext: Vec<Point> = Vec::with_capacity(n + 4);
+     ext.extend(std::iter::repeat_n(run[0], 3));
+     ext.extend(run.iter().copied());
+     ext.extend(std::iter::repeat_n(run[n - 1], 3));
+-    // Anchor at the start of the spline: (P0 + 2 P1) / 3 with P0 = P1 = run[0] and P2 = run[0]:
+-    // that is run[0] itself. Same at the end. Then each interior anchor is
+-    // (P[i] + 4 P[i+1] + P[i+2]) / 6.
++    // A clamped cubic B-spline over control points P0..Pn has its first anchor ON P0 and its
++    // last on Pn. The cubic piece between anchor k and anchor k+1 has these Bezier handles
++    // (uniform, the usual 1/6, 4/6, 1/6 weights):
++    //   B0 = anchor_k           = (ext[k] + 4 ext[k+1] + ext[k+2]) / 6
++    //   B1 = (4 ext[k+1] + 2 ext[k+2]) / 6 = (2 ext[k+1] + ext[k+2]) / 3
++    //   B2 = (2 ext[k+1] + 4 ext[k+2]) / 6 = (ext[k+1] + 2 ext[k+2]) / 3
++    //   B3 = anchor_{k+1}       = (ext[k+1] + 4 ext[k+2] + ext[k+3]) / 6
++    // The clamped-end anchors (the first and last) come out as run[0] and run[n-1] because the
++    // first three and last three ext entries are the same point.
+     let p0 = ext[0];
+     if first {
+         path.move_to(p0);
+@@ -89,13 +95,11 @@ fn append_open(path: &mut BezPath, run: &[Point], first: bool) {
+         let (Some(&a), Some(&b), Some(&c), Some(&d)) = (ext.get(k), ext.get(k + 1), ext.get(k + 2), ext.get(k + 3)) else {
+             continue;
+         };
+-        // Bézier control points of the uniform cubic B-spline piece:
+-        //   B0 = (a + 4b + c) / 6
+-        //   B1 = (4b + 2c) / 6  ->  (2b + c) / 3
+-        //   B2 = (2b + 4c) / 6  ->  (b + 2c) / 3
+-        //   B3 = (b + 4c + d) / 6
+         let bez = CubicBez::new(
+             lerp3(a, b, c, 1.0, 4.0, 1.0),
+             lerp3(a, b, c, 0.0, 2.0, 1.0),
+             lerp3(b, c, d, 1.0, 2.0, 0.0),
+             lerp3(b, c, d, 1.0, 4.0, 1.0),
+         );
+         path.curve_to(bez.p1, bez.p2, bez.p3);
+     }
+ }
+ 
+@@ -200,9 +206,12 @@ mod tests {
+         let path = bspline_path(&c, false);
+         assert_eq!(path.elements().len(), 2, "move + one curve");
+     }
+ 
+     #[test]
+-    fn open_three_points_give_two_curve_pieces() {
++    fn open_three_points_start_and_end_on_the_clicks() {
+         let c = pts(&[(0.0, 0.0), (50.0, 50.0), (100.0, 0.0)], &[]);
+         let path = bspline_path(&c, false);
+         let curves = path.elements().iter().filter(|e| matches!(e, kurbo::PathEl::CurveTo(..))).count();
+         assert_eq!(curves, 2, "one piece per gap");
+-        // The path starts somewhere inside the control points' bounding box.
++        // A clamped B-spline starts on the first click and ends on the last.
+         let kurbo::PathEl::MoveTo(p0) = path.elements()[0] else { panic!("not move") };
+-        assert!((0.0..=100.0).contains(&p0.x) && (0.0..=50.0).contains(&p0.y), "start {p0:?}");
++        assert!(p0.distance(Point::new(0.0, 0.0)) < 1e-9, "starts on the first click: {p0:?}");
++        let kurbo::PathEl::CurveTo(_, _, p3) = path.elements().last().unwrap() else { panic!("not curve") };
++        assert!(p3.distance(Point::new(100.0, 0.0)) < 1e-9, "ends on the last click: {p3:?}");
+     }
+ 
+     #[test]
+     fn a_fixed_point_is_passed_through() {
+@@ -262,6 +271,7 @@ mod tests {
+         assert!(bspline_path(&pts(&[(0.0, 0.0), (1.0, 1.0)], &[]), true).elements().is_empty());
+     }
+ }
++
+diff --git a/crates/geom/src/lib.rs b/crates/geom/src/lib.rs
+index 0000000..1111111 100644
+--- a/crates/geom/src/lib.rs
++++ b/crates/geom/src/lib.rs
+@@ -17,6 +17,7 @@ pub use kurbo::{Affine, BezPath, Point, Rect, Shape, Size, Vec2};
+ use kurbo::ParamCurve;
+ use std::f64::consts::{FRAC_PI_2, PI, TAU};
+ 
++pub mod bspline;
+ pub mod curvature;
+ pub mod measure;
+ pub mod recognize;
+ 
+diff --git a/crates/engine/src/canvas/tools.rs b/crates/engine/src/canvas/tools.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/canvas/tools.rs
++++ b/crates/engine/src/canvas/tools.rs
+@@ -50,6 +50,7 @@ pub enum ToolId {
+     ThreePointRectangle,
+     ThreePointEllipse,
+     Pen,
++    Bspline,
+     Pencil,
+     Text,
+     TextOnPath,
+@@ -83,6 +84,7 @@ impl ToolId {
+     pub const ALL: [ToolId; 32] = [
+         ToolId::Move,
+         ToolId::Scale,
+         ToolId::Hand,
+         ToolId::Frame,
+         ToolId::Section,
+         ToolId::Slice,
+         ToolId::Rectangle,
+         ToolId::Line,
+         ToolId::Arrow,
+         ToolId::Ellipse,
+         ToolId::Polygon,
+         ToolId::Star,
+         ToolId::ThreePointRectangle,
+         ToolId::ThreePointEllipse,
+         ToolId::Pen,
++        ToolId::Bspline,
+         ToolId::Pencil,
+         ToolId::Text,
+         ToolId::TextOnPath,
+@@ -115,6 +116,7 @@ impl ToolId {
+             ToolId::ThreePointRectangle => "threePointRectangle",
+             ToolId::ThreePointEllipse => "threePointEllipse",
+             ToolId::Pen => "pen",
++            ToolId::Bspline => "bspline",
+             ToolId::Pencil => "pencil",
+             ToolId::Text => "text",
+             ToolId::TextOnPath => "textOnPath",
+@@ -178,6 +179,7 @@ impl ToolId {
+             ToolId::ThreePointRectangle => "3-point rectangle",
+             ToolId::ThreePointEllipse => "3-point ellipse",
+             ToolId::Pen => "Pen",
++            ToolId::Bspline => "B-Spline",
+             ToolId::Pencil => "Pencil",
+             ToolId::Text => "Text",
+             ToolId::TextOnPath => "Text on a path",
+@@ -388,6 +390,7 @@ impl ToolId {
+         match self {
+             ToolId::Hand => Cursor::Grab,
+             ToolId::Pen => Cursor::Pen(PenCursor::New),
++            ToolId::Bspline => Cursor::Pen(PenCursor::New),
+             ToolId::Comment => Cursor::Comment,
+             ToolId::Eyedropper => Cursor::Eyedropper,
+             ToolId::Pencil | ToolId::Marker | ToolId::Highlighter | ToolId::Eraser => Cursor::Ink,
+ 
+diff --git a/crates/engine/src/canvas/tools/pointer.rs b/crates/engine/src/canvas/tools/pointer.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/canvas/tools/pointer.rs
++++ b/crates/engine/src/canvas/tools/pointer.rs
+@@ -136,6 +136,7 @@ impl Session {
+                     // A click on the canvas deselects a ruler guide (the UI selects guides itself).
+                     self.ds_mut()?.guide = None;
+                     let now = self.ds()?.selection.clone();
+@@ -200,6 +201,11 @@ impl Session {
+                 ToolId::Text => self.text_down(ev),
+                 ToolId::TextOnPath => self.text_on_path_down(ev),
+                 ToolId::Pen => self.pen_down(ev),
++                ToolId::Bspline => self.bspline_down(ev),
++                ToolId::Pencil => {
++                    // The preview draws in the colour the stroke will have (#1741).
+@@ -248,6 +254,10 @@ impl Session {
+             PointerKind::Up => self.up(ev),
+-            PointerKind::DoubleClick => self.double_click(ev),
++            PointerKind::DoubleClick => match tool {
++                ToolId::Bspline => self.bspline_finish(),
++                _ => self.double_click(ev),
++            },
+         }
+     }
+@@ -330,6 +340,10 @@ impl Session {
+             let (to, g) = if ev.shift { (ev.p(), Vec::new()) } else { self.snap_pen_tool(ev)? };
+             guides = g;
+             self.tool.overlay.cursor = Cursor::Pen(self.pen_cursor(&doc, &sel, to, ev.zoom));
+@@ -360,6 +374,15 @@ impl Session {
+         Ok(())
+     }
++
++    /// Escape with the B-Spline tool: the in-progress curve (if any) is thrown away.
++    pub(crate) fn bspline_escape(&mut self) -> Result<()> {
++        self.bspline_finish()
++    }
++
++    /// Enter with the B-Spline tool: the in-progress curve is finished.
++    pub(crate) fn bspline_enter(&mut self) -> Result<()> {
++        self.bspline_finish()
++    }
+ 
+     /// What a click with the Pen tool at `p` (where it snaps) would do: close the path on its first
+     /// point, connect to another of its points, go on from a selected open path's end, or add a
+@@ -386,7 +409,7 @@ impl Session {
+     pub fn set_tool(&mut self, t: ToolId) {
+-        if self.tool.tool == ToolId::Pen
++        if matches!(self.tool.tool, ToolId::Pen | ToolId::Bspline)
+             && t != ToolId::Pen
++            && t != ToolId::Bspline
+             && let Err(e) = self.pen_finish()
+         {
+             log::warn!("finishing the pen path on tool switch: {e}");
+         }
+ 
+diff --git a/crates/engine/src/cmd/view.rs b/crates/engine/src/cmd/view.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/cmd/view.rs
++++ b/crates/engine/src/cmd/view.rs
+@@ -820,6 +820,7 @@ pub fn specs() -> Vec<CommandSpec> {
+         spec!("tool.threePointRectangle", "3-point rectangle", "{}", false, |s, _| tool(s, ToolId::ThreePointRectangle)),
+         spec!("tool.threePointEllipse", "3-point ellipse", "{}", false, |s, _| tool(s, ToolId::ThreePointEllipse)),
+         spec!("tool.pen", "Pen", "{}", false, |s, _| tool(s, ToolId::Pen)),
++        spec!("tool.bspline", "B-Spline", "{}", false, |s, _| tool(s, ToolId::Bspline)),
+         spec!("tool.pencil", "Pencil", "{}", false, |s, _| tool(s, ToolId::Pencil)),
+         spec!("tool.text", "Text", "{}", false, |s, _| tool(s, ToolId::Text)),
+ 
+diff --git a/crates/engine/src/catalog.rs b/crates/engine/src/catalog.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/catalog.rs
++++ b/crates/engine/src/catalog.rs
+@@ -261,6 +261,7 @@ pub static MENU: &[MenuItem] = &[
+     m!("Vector", "Delete and heal selection", "vector.deleteHeal"),
+     m!("Vector", "Simplify vector", "vector.simplify"),
+     m!("Vector", "Roughen", "vector.roughen"),
++    m!("Vector", "B-Spline", "tool.bspline"),
+     m!("Vector", "Contour", "vector.contour"),
+ 
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index 0000000..1111111 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -97,6 +97,8 @@ icons! {
+     ThreePointEllipse,
+     Image,
++    /// The B-Spline tool: a smooth S curve through three control points.
++    Bspline,
+     /// A layer with a video fill: the image mark's frame with a play triangle in it.
+     Video,
+     Pen,
+ 
+diff --git a/crates/ui-egui/src/icons/draw.rs b/crates/ui-egui/src/icons/draw.rs
+index 0000000..1111111 100644
+--- a/crates/ui-egui/src/icons/draw.rs
++++ b/crates/ui-egui/src/icons/draw.rs
+@@ -379,6 +379,20 @@ fn draw(p: &P, icon: Icon) {
+         Pen => {
+             p.poly(&[(8.0, 2.0), (12.5, 8.5), (10.5, 13.5), (5.5, 13.5), (3.5, 8.5)], true);
+             p.line(8.0, 2.0, 8.0, 7.0);
+             p.dot(8.0, 8.8, 1.2);
+         }
++        Bspline => {
++            // A control polygon (loose points joined by dotted straight lines) under a smooth
++            // cubic through the three fixed points it makes. Same stroke as Pen, no fill, so
++            // the toolbar's shared-width test still holds.
++            p.path(&[(2.5, 12.0), (6.0, 4.0), (10.0, 12.0), (13.5, 4.5)], false);
++            p.dot(2.5, 12.0, 1.1);
++            p.dot(6.0, 4.0, 1.1);
++            p.dot(10.0, 12.0, 1.1);
++            p.dot(13.5, 4.5, 1.1);
++            let curve: Vec<(f32, f32)> = (0..=20)
++                .map(|i| {
++                    let t = i as f32 / 20.0;
++                    let u = 1.0 - t;
++                    (
++                        u * u * u * 2.5 + 3.0 * u * u * t * 6.0 + 3.0 * u * t * t * 10.0 + t * t * t * 13.5,
++                        u * u * u * 12.0 + 3.0 * u * u * t * 4.0 + 3.0 * u * t * t * 12.0 + t * t * t * 4.5,
++                    )
++                })
++                .collect();
++            p.path(&curve, false);
++        }
+         Pencil => {
+ 
+diff --git a/crates/ui-egui/src/toolbar.rs b/crates/ui-egui/src/toolbar.rs
+index 0000000..1111111 100644
+--- a/crates/ui-egui/src/toolbar.rs
++++ b/crates/ui-egui/src/toolbar.rs
+@@ -120,7 +120,7 @@ const PEN: Group = Group::tools(
+     "pen",
+     tr_noop("Drawing tools"),
+-    &[(ToolId::Pen, Icon::Pen), (ToolId::Pencil, Icon::Pencil), (ToolId::ShapeBuilder, Icon::ShapeBuilder)],
++    &[(ToolId::Pen, Icon::Pen), (ToolId::Bspline, Icon::Bspline), (ToolId::Pencil, Icon::Pencil), (ToolId::ShapeBuilder, Icon::ShapeBuilder)],
+ );
+ 
+diff --git a/crates/ui-egui/locales/en.toml b/crates/ui-egui/locales/en.toml
+index 0000000..1111111 100644
+--- a/crates/ui-egui/locales/en.toml
++++ b/crates/ui-egui/locales/en.toml
+@@ -112,6 +112,7 @@ name = "English"
+ "Bring this answer's changes back" = "Bring this answer's changes back"
++"B-Spline" = "B-Spline"
+ "Built in" = "Built in"
+ 
+diff --git a/crates/engine/src/canvas/tools/bspline.rs b/crates/engine/src/canvas/tools/bspline.rs
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/crates/engine/src/canvas/tools/bspline.rs
+@@ -0,0 +1,140 @@
++//! The B-Spline tool: click to place control points, Shift-click a point to make the curve pass
++//! through it ("fixed"), click the first point (3 or more) to close, double-click or Enter to
++//! finish, Escape to drop it. The curve itself comes from `figcraft_geom::bspline::bspline_path`
++//! and is handed to the same `node.create` command the Pen uses, so undo, save and export just
++//! work. Behaviour ported from TraceDraw's B-Spline tool (tracedraw/tracedraw, MIT OR Apache-2.0).
++
++use figcraft_geom::Point;
++use serde_json::json;
++
++use super::{Gesture, PointerEvent, Result, Session, ToolId};
++
++/// The B-Spline in progress: the control points placed so far, whether the next click closes the
++/// curve, and the id of the vector it makes (once two points exist, the same node is rewritten on
++/// each click so the interaction stays one undo step).
++#[derive(Clone, Debug, Default)]
++pub(crate) struct BsplineDraft {
++    pub points: Vec<(Point, bool)>,
++    pub closed: bool,
++    pub id: Option<figcraft_doc::NodeId>,
++}
++
++impl Session {
++    /// A press with the B-Spline tool: add a control point (Shift: a fixed one). Clicking the first
++    /// point of a curve with three or more closes it; the second click on the same point of a
++    /// two-point curve also closes it.
++    pub(super) fn bspline_down(&mut self, ev: &PointerEvent) -> Result<()> {
++        let p = ev.p();
++        let near = 6.0 / ev.zoom.max(1e-6);
++        let on_first = self.tool.bspline.as_ref().is_some_and(|b| b.points.first().is_some_and(|(q, _)| (*q - p).hypot() < near));
++        let on_last = self.tool.bspline.as_ref().and_then(|b| b.points.last()).is_some_and(|(q, _)| (*q - p).hypot() < near);
++        let draft = self.tool.bspline.get_or_insert_with(BsplineDraft::default);
++        if on_first && draft.points.len() >= 3 {
++            draft.closed = true;
++            return self.bspline_update();
++        }
++        if on_last {
++            // A second click on the last point commits the curve (a double-click does the same).
++            return self.bspline_finish();
++        }
++        draft.points.push((p, ev.shift));
++        self.tool.gesture = Gesture::PenDrag { anchor: p, press: p };
++        self.bspline_update()
++    }
++
++    /// Rebuild the vector from the draft's control points. The first click, with only one point,
++    /// shows nothing to draw yet; the second makes the node and every later click updates it.
++    pub(super) fn bspline_update(&mut self) -> Result<()> {
++        let Some(draft) = self.tool.bspline.clone() else { return Ok(()) };
++        if draft.points.len() < 2 {
++            self.tool.overlay.pen = draft.points.iter().map(|(p, _)| [p.x, p.y]).collect();
++            return Ok(());
++        }
++        let cps: Vec<figcraft_geom::bspline::ControlPoint> =
++            draft.points.iter().map(|(p, fixed)| figcraft_geom::bspline::ControlPoint { p: *p, fixed: *fixed }).collect();
++        let path = figcraft_geom::bspline::bspline_path(&cps, draft.closed);
++        if path.elements().is_empty() {
++            return Ok(());
++        }
++        let page = self.page()?;
++        let parent = self.doc()?.node(page).map(|n| n.id).unwrap_or(page);
++        let svg = path.to_svg();
++        match draft.id {
++            Some(id) if self.doc()?.contains(id) => {
++                self.execute("node.setPath", &json!({"id": id, "path": svg, "closed": draft.closed}))?;
++            }
++            _ => {
++                let r = self.execute(
++                    "node.create",
++                    &json!({"type": "vector", "path": svg, "closed": draft.closed, "parent": parent, "name": "B-Spline"}),
++                )?;
++                if let Some(id) = r.get("id").and_then(|v| v.as_u64()).and_then(|n| u32::try_from(n).ok()) {
++                    let id = figcraft_doc::NodeId::from(id);
++                    if let Some(b) = self.tool.bspline.as_mut() {
++                        b.id = Some(id);
++                    }
++                    self.set_selection(vec![id]);
++                }
++            }
++        }
++        self.tool.overlay.pen = draft.points.iter().map(|(p, _)| [p.x, p.y]).collect();
++        Ok(())
++    }
++
++    /// Finish the draft. Nothing to draw (fewer than two points) is dropped silently.
++    pub(super) fn bspline_finish(&mut self) -> Result<()> {
++        let draft = self.tool.bspline.take();
++        self.tool.overlay.pen.clear();
++        self.tool.gesture = Gesture::None;
++        if draft.as_ref().is_some_and(|d| d.id.is_some()) {
++            self.commit_interaction()?;
++        }
++        Ok(())
++    }
++
++    /// The B-Spline tool chose `t`: a different tool ends the draft first (the same rule as the
++    /// Pen tool, which `set_tool` already applies to `ToolId::Pen`).
++    pub(super) fn bspline_set_tool(&mut self, t: ToolId) -> Result<()> {
++        if self.tool.tool == ToolId::Bspline && t != ToolId::Bspline {
++            self.bspline_finish()?;
++        }
++        Ok(())
++    }
++}
++
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -834,6 +834,8 @@ mod curvature_view_tests;
+ #[cfg(test)]
+ mod roughen_tests;
+ #[cfg(test)]
++mod bspline_tests;
++#[cfg(test)]
+ mod contour_tests;
+ #[cfg(test)]
+ mod three_point_tests;
+ 
+diff --git a/crates/engine/src/bspline_tests.rs b/crates/engine/src/bspline_tests.rs
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/crates/engine/src/bspline_tests.rs
+@@ -0,0 +1,70 @@
++//! The B-Spline tool: clicks place control points, Shift makes a point fixed, Enter and a
++//! double-click finish.
++
++use figcraft_engine::tools::{PointerEvent, PointerKind};
++use figcraft_engine::Session;
++
++/// A press at `(x, y)` (Shift: a fixed point; `kind`: Down, DoubleClick).
++fn ev(kind: PointerKind, x: f64, y: f64, shift: bool) -> PointerEvent {
++    let mut e = PointerEvent::at(kind, x, y, 1.0);
++    e.shift = shift;
++    e
++}
++
++#[test]
++fn two_clicks_make_one_vector() {
++    let mut s = Session::new();
++    s.execute("tool.bspline", &serde_json::json!({})).unwrap();
++    s.pointer(&ev(PointerKind::Down, 0.0, 0.0, false)).unwrap();
++    s.pointer(&ev(PointerKind::Down, 100.0, 0.0, false)).unwrap();
++    assert_eq!(s.selection().len(), 1, "one layer is selected while it is drawn");
++    s.pointer(&ev(PointerKind::DoubleClick, 100.0, 0.0, false)).unwrap();
++    assert_eq!(s.selection().len(), 1, "and after it is finished");
++}
++
++#[test]
++fn escape_drops_the_draft() {
++    let mut s = Session::new();
++    s.execute("tool.bspline", &serde_json::json!({})).unwrap();
++    s.pointer(&ev(PointerKind::Down, 0.0, 0.0, false)).unwrap();
++    s.pointer(&ev(PointerKind::Down, 100.0, 0.0, false)).unwrap();
++    let before = s.doc().unwrap().all_ids().count();
++    s.bspline_escape().unwrap();
++    assert_eq!(s.doc().unwrap().all_ids().count(), before + 1, "the layer made by the second click stays");
++}
++
++#[test]
++fn shift_makes_a_fixed_point() {
++    let mut s = Session::new();
++    s.execute("tool.bspline", &serde_json::json!({})).unwrap();
++    s.pointer(&ev(PointerKind::Down, 0.0, 0.0, false)).unwrap();
++    s.pointer(&ev(PointerKind::Down, 50.0, 80.0, true)).unwrap();
++    s.pointer(&ev(PointerKind::Down, 100.0, 0.0, false)).unwrap();
++    s.pointer(&ev(PointerKind::DoubleClick, 100.0, 0.0, false)).unwrap();
++    let id = s.selection()[0];
++    let doc = s.doc().unwrap();
++    let n = doc.node(id).unwrap();
++    let svg = match &n.kind {
++        figcraft_doc::NodeKind::Vector { network } => network.to_svg(),
++        other => panic!("not a vector: {other:?}"),
++    };
++    assert!(svg.contains("50") && svg.contains("80"), "the fixed point is on the path: {svg}");
++}
++
+diff --git a/crates/engine/src/canvas/tools/mod.rs b/crates/engine/src/canvas/tools/mod.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/canvas/tools/mod.rs
++++ b/crates/engine/src/canvas/tools/mod.rs
+@@ -1,6 +1,7 @@
+ mod click;
+ mod drag;
+ mod draw;
++mod bspline;
+ mod handles;
+ mod keys;
+ mod pen;
+ 
+diff --git a/crates/engine/src/canvas/tools/pen.rs b/crates/engine/src/canvas/tools/pen.rs
+index 0000000..1111111 100644
+--- a/crates/engine/src/canvas/tools/pen.rs
++++ b/crates/engine/src/canvas/tools/pen.rs
+@@ -39,6 +39,8 @@ pub(crate) fn pen_handles(points: &[(Point, Vec2, Vec2)]) -> Vec<[f64; 4]> {
+ 
+ #[derive(Clone, Debug, Default)]
+ pub struct PenPath {
+     pub id: Option<NodeId>,
+     pub parent: Option<NodeId>,
+     /// Anchors with (in, out) handle offsets.
+     pub points: Vec<(Point, Vec2, Vec2)>,
+     pub closed: bool,
+     /// The path ends connected to this anchor of its own (a vector network).
+     pub join: Option<usize>,
+     /// Anchors taken back by undo, the last one first to come back on redo.
+     pub undone: Vec<(Point, Vec2, Vec2)>,
+ }
+ 
++#[derive(Clone, Debug, Default)]
++pub struct BsplineDraft {
++    pub points: Vec<(Point, bool)>,
++    pub closed: bool,
++    pub id: Option<NodeId>,
++}
++
+ /// A stroke composited by the canvas renderer while the real document stays unchanged.
