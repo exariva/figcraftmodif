@@ -32,10 +32,16 @@ use serde_json::{Map, Value, json};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ShapeHandle {
-    Radius { corner: usize },
+    Radius {
+        corner: usize,
+    },
     Ratio,
     Count,
     FontSize,
+    /// A Contour group's distance between rings (see `cmd::contour::handle`).
+    ContourOffset,
+    /// A block shadow group's end point: depth and direction (see `cmd::block_shadow::handle`).
+    BlockShadow,
 }
 
 /// Layers smaller than this on screen (either side, in pixels) show no shape handles.
@@ -214,6 +220,18 @@ fn count_at(n: &Node, q: Point) -> Option<f64> {
 /// The shape handles of the selection at `zoom` (screen pixels per page unit): each handle and
 /// where it is (page coordinates).
 pub fn handles(doc: &Document, sel: &[NodeId], zoom: f64) -> Vec<(ShapeHandle, [f64; 2])> {
+    if let [id] = sel
+        && doc.node(*id).is_some_and(|n| n.plugin_data.contains_key(crate::cmd::contour::DATA_KEY) && !n.locked && n.visible)
+        && let Some(h) = crate::cmd::contour::handle(doc, *id)
+    {
+        return vec![(ShapeHandle::ContourOffset, [h.at.x, h.at.y])];
+    }
+    if let [id] = sel
+        && doc.node(*id).is_some_and(|n| n.plugin_data.contains_key(crate::cmd::block_shadow::DATA_KEY) && !n.locked && n.visible)
+        && let Some(h) = crate::cmd::block_shadow::handle(doc, *id)
+    {
+        return vec![(ShapeHandle::BlockShadow, [h.at.x, h.at.y])];
+    }
     if let Some((n, t)) = text_target(doc, sel, zoom) {
         let q = t * Point::new(n.width / 2.0, n.height);
         return vec![(ShapeHandle::FontSize, [q.x, q.y])];
@@ -280,6 +298,10 @@ pub fn drag(doc: &Document, id: NodeId, h: ShapeHandle, p: Point, alt: bool) -> 
         }
         // A scale, not one property: see `scale_text`.
         ShapeHandle::FontSize => None,
+        // Not one `node.set` property: the drag rebuilds the rings (see `drag_contour`).
+        ShapeHandle::ContourOffset => None,
+        // Depth and angle together: see `cmd::block_shadow::drag_handle`.
+        ShapeHandle::BlockShadow => None,
     }
 }
 
@@ -291,6 +313,8 @@ pub fn value(doc: &Document, id: NodeId, h: ShapeHandle) -> Option<f64> {
         (ShapeHandle::Ratio, NodeKind::Star { inner_ratio, .. }) => inner_ratio * 100.0,
         (ShapeHandle::Count, NodeKind::Polygon { count }) | (ShapeHandle::Count, NodeKind::Star { count, .. }) => f64::from(*count),
         (ShapeHandle::FontSize, NodeKind::Text(t)) => t.style.font_size,
+        (ShapeHandle::ContourOffset, _) => crate::cmd::contour::step_of(doc, id)?,
+        (ShapeHandle::BlockShadow, _) => crate::cmd::block_shadow::depth_of(doc, id)?,
         (ShapeHandle::Radius { corner }, _) => corners(n).into_iter().nth(corner).map(|(c, r)| r.clamp(0.0, c.max_r))?,
         _ => return None,
     };

@@ -208,6 +208,7 @@ fn every_node_field_visited(n: &Node) {
         dev_resources: _,
         measurements: _,
         board: _,
+        transparency: _,
     } = n;
 }
 

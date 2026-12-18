@@ -54,7 +54,7 @@ pub fn composite(dst: &mut Pixmap, at: (i32, i32), src: &Pixmap, opacity: f32, b
 }
 
 fn stops(g: &Gradient, opacity: f32) -> Vec<GradientStop> {
-    g.sorted_stops().into_iter().map(|s| GradientStop::new(s.position, ts_color(s.color.with_alpha(s.color.a * opacity)))).collect()
+    g.expanded_stops().into_iter().map(|s| GradientStop::new(s.position, ts_color(s.color.with_alpha(s.color.a * opacity)))).collect()
 }
 
 /// The unit-box → local mapping for a gradient's handles: maps (0,0)→from, (1,0)→to,
@@ -88,6 +88,52 @@ impl Prepared {
             }
         }
     }
+}
+
+/// Sample a freeform gradient into a 256×256 pixmap using inverse-distance weighting.
+fn freeform_pixmap(g: &Gradient, opacity: f32) -> Option<Arc<Pixmap>> {
+    const N: u32 = 256;
+    let mut pm = Pixmap::new(N, N)?;
+    let pts: Vec<(f32, f32, figcraft_color::Color)> = g
+        .stops
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let (px, py) = g.points.get(i).copied().unwrap_or_else(|| {
+                let t = f64::from(s.position);
+                (g.from.0 + (g.to.0 - g.from.0) * t, g.from.1 + (g.to.1 - g.from.1) * t)
+            });
+            (px as f32, py as f32, s.color)
+        })
+        .collect();
+    if pts.is_empty() {
+        return Some(Arc::new(pm));
+    }
+    let data = pm.data_mut();
+    for y in 0..N {
+        let v = (y as f32 + 0.5) / N as f32;
+        for x in 0..N {
+            let u = (x as f32 + 0.5) / N as f32;
+            let (mut wr, mut wg, mut wb, mut wa, mut wsum) = (0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32);
+            for &(px, py, c) in &pts {
+                let d2 = (u - px) * (u - px) + (v - py) * (v - py);
+                let w = 1.0 / (d2 + 1e-4);
+                wr += w * c.r;
+                wg += w * c.g;
+                wb += w * c.b;
+                wa += w * c.a;
+                wsum += w;
+            }
+            let inv = 1.0 / wsum.max(1e-9);
+            let a = (wa * inv * opacity).clamp(0.0, 1.0);
+            let i = ((y * N + x) * 4) as usize;
+            data[i] = ((wr * inv * a).clamp(0.0, 1.0) * 255.0).round() as u8;
+            data[i + 1] = ((wg * inv * a).clamp(0.0, 1.0) * 255.0).round() as u8;
+            data[i + 2] = ((wb * inv * a).clamp(0.0, 1.0) * 255.0).round() as u8;
+            data[i + 3] = (a * 255.0).round() as u8;
+        }
+    }
+    Some(Arc::new(pm))
 }
 
 fn diamond_pixmap(g: &Gradient, opacity: f32) -> Option<Arc<Pixmap>> {
@@ -130,14 +176,29 @@ pub fn prepare_at(paint: &Paint, w: f64, h: f64, scale: f64, doc: &Document, tim
         PaintKind::Gradient(g) => {
             let frame = handle_frame(g, paint_side(w), paint_side(h));
             let st = stops(g, op);
+            let spread = match g.spread {
+                figcraft_color::SpreadMode::Pad => SpreadMode::Pad,
+                figcraft_color::SpreadMode::Repeat => SpreadMode::Repeat,
+                figcraft_color::SpreadMode::Reflect => SpreadMode::Reflect,
+            };
             let shader = match g.kind {
-                GradientKind::Linear => {
-                    tiny_skia::LinearGradient::new(Point::from_xy(0.0, 0.0), Point::from_xy(1.0, 0.0), st, SpreadMode::Pad, frame)
-                }
+                GradientKind::Linear => tiny_skia::LinearGradient::new(Point::from_xy(0.0, 0.0), Point::from_xy(1.0, 0.0), st, spread, frame),
                 GradientKind::Radial => {
-                    tiny_skia::RadialGradient::new(Point::from_xy(0.0, 0.0), 0.0, Point::from_xy(0.0, 0.0), 1.0, st, SpreadMode::Pad, frame)
+                    tiny_skia::RadialGradient::new(Point::from_xy(0.0, 0.0), 0.0, Point::from_xy(0.0, 0.0), 1.0, st, spread, frame)
                 }
                 GradientKind::Angular => tiny_skia::SweepGradient::new(Point::from_xy(0.0, 0.0), 0.0, 360.0, st, SpreadMode::Pad, frame),
+                GradientKind::Freeform => {
+                    let pm = freeform_pixmap(g, op)?;
+                    let sx = paint_side(w) as f32 / pm.width() as f32;
+                    let sy = paint_side(h) as f32 / pm.height() as f32;
+                    return Some(Prepared::Pattern {
+                        pixmap: pm,
+                        mode: SpreadMode::Pad,
+                        quality: FilterQuality::Bicubic,
+                        opacity: 1.0,
+                        transform: Transform::from_scale(sx, sy),
+                    });
+                }
                 GradientKind::Diamond => {
                     let pm = diamond_pixmap(g, op)?;
                     // Pattern pixel space (0..256) → unit square (-1..1) → handle frame.

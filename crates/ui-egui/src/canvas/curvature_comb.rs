@@ -24,7 +24,12 @@ pub(super) fn draw(app: &FigApp, painter: &egui::Painter, doc: &Document, select
         let Some(n) = doc.node(id).filter(|n| n.visible) else { continue };
         let shaped = matches!(
             n.kind,
-            NodeKind::Vector { .. } | NodeKind::Ellipse { .. } | NodeKind::Polygon { .. } | NodeKind::Star { .. } | NodeKind::BooleanOp { .. } | NodeKind::Rectangle
+            NodeKind::Vector { .. }
+                | NodeKind::Ellipse { .. }
+                | NodeKind::Polygon { .. }
+                | NodeKind::Star { .. }
+                | NodeKind::BooleanOp { .. }
+                | NodeKind::Rectangle
         );
         if !shaped {
             continue;

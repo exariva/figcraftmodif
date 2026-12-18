@@ -53,6 +53,9 @@ fn gradient_sampling() {
         from: (0.0, 0.0),
         to: (1.0, 0.0),
         width: (0.0, 1.0),
+        spread: SpreadMode::Pad,
+        easing: GradientEasing::Linear,
+        points: Vec::new(),
     };
     assert_eq!(g.sample(0.0), Color::BLACK);
     assert_eq!(g.sample(1.0), Color::WHITE);
@@ -86,6 +89,9 @@ fn sampling_sorted_stops_matches_a_scan() {
         from: (0.5, 0.5),
         to: (1.0, 0.5),
         width: (0.5, 1.0),
+        spread: SpreadMode::Pad,
+        easing: GradientEasing::Linear,
+        points: Vec::new(),
     };
     let sorted = g.sorted_stops();
     for i in -10..=110 {

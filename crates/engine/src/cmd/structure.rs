@@ -1056,9 +1056,12 @@ fn roughen(s: &mut Session, p: &Value) -> Result<Value> {
     for id in req_targets("vector.roughen", s, p)? {
         let needs_flatten = match &s.doc()?.get(id)?.kind {
             NodeKind::Vector { .. } => false,
-            NodeKind::Rectangle | NodeKind::Ellipse { .. } | NodeKind::Polygon { .. } | NodeKind::Star { .. } | NodeKind::Line | NodeKind::BooleanOp { .. } => {
-                true
-            }
+            NodeKind::Rectangle
+            | NodeKind::Ellipse { .. }
+            | NodeKind::Polygon { .. }
+            | NodeKind::Star { .. }
+            | NodeKind::Line
+            | NodeKind::BooleanOp { .. } => true,
             _ => continue,
         };
         let id = if needs_flatten {

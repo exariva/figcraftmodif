@@ -47,9 +47,32 @@ icons! {
     ThreePointRectangle,
     /// A tilted ellipse with the three points that make it.
     ThreePointEllipse,
+    /// A circle with the three points it passes through.
+    Circle,
+    /// An arc with its two ends and the point it passes through.
+    ThreePointArc,
+    /// A spiral winding out from its centre.
+    Spiral,
     Image,
     /// The B-Spline tool: a smooth curve over a control polygon.
     Bspline,
+    /// The Polyline tool: straight segments joined at nodes.
+    Polyline,
+    /// The Smear tool: a blob pulled out into a tail, a node on the tip.
+    Smear,
+    /// The Smudge tool: a round brush dragging the outline into a tapered smear.
+    Smudge,
+    /// The Smooth tool: a jagged line turning into a smooth wave, a node where it starts.
+    Smooth,
+    /// The Twirl tool: a shape with a spiral winding inside it.
+    Twirl,
+    /// The Attract / Repel tool: four arrows drawn in towards a shape.
+    Attract,
+    /// The Roughen tool: a shape whose top edge is sawn into a zigzag.
+    Roughen,
+    /// The Swatches tab: a grid of four colour chips.
+    Swatches,
+    Curvature,
     /// A layer with a video fill: the image mark's frame with a play triangle in it.
     Video,
     Pen,
@@ -77,6 +100,14 @@ icons! {
     PaintBucket,
     Lasso,
     Cut,
+    /// Trim and join: two path ends meeting at one joined point.
+    TrimJoin,
+    /// Extend path: a path end carried on as a dashed line.
+    ExtendPath,
+    BlockShadow,
+    Perspective,
+    /// Slide anchor along path: a point on a curve with a double arrow above it.
+    SlideAnchor,
     Crop,
     Boolean,
     Page,
@@ -147,6 +178,10 @@ icons! {
     Export,
     StrokeIcon,
     Fill,
+    /// Interactive gradient tool: a swatch with a diagonal fade and endpoint handles.
+    Gradient,
+    /// Interactive transparency tool: a wine-glass / alpha-fade mark.
+    Transparency,
     /// Gradient kinds: a swatch outline holding a fade of that kind.
     GradientLinear,
     GradientRadial,

@@ -1,0 +1,12 @@
+[package]
+name = "figcraft-curvature"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FigCraft curve solvers for the Curvature tool: Hybrid, S9, Cubic G2, Yuksel Hybrid and Hobby. Pure math on points, no document or interface; kept in its own crate so it can be optimised without slowing the rest of a debug build."
+
+[lints]
+workspace = true
+
+[dependencies]
+figcraft-geom = { workspace = true }

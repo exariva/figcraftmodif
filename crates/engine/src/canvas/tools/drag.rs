@@ -44,7 +44,12 @@ impl Session {
             && !on_corner_square(&doc, &sel, ev.p(), ev.zoom)
             && let Some((id, handle)) = crate::shape_handles::hit(&doc, &sel, ev.p(), ev.zoom)
         {
-            self.begin_interaction(if handle == crate::shape_handles::ShapeHandle::FontSize { "Font size" } else { "Corner radius" })?;
+            self.begin_interaction(match handle {
+                crate::shape_handles::ShapeHandle::FontSize => "Font size",
+                crate::shape_handles::ShapeHandle::ContourOffset => "Contour",
+                crate::shape_handles::ShapeHandle::BlockShadow => "Block shadow",
+                _ => "Corner radius",
+            })?;
             self.tool.gesture = Gesture::Shape { id, handle, start: ev.p() };
             self.tool.overlay.shape = shape_hint(&doc, id, handle, ev.zoom);
             return Ok(());
@@ -469,6 +474,40 @@ impl Session {
                 self.three_point_follow(ev);
                 return Ok(());
             }
+            Gesture::PointTool => {
+                self.tool.gesture = g;
+                self.point_tool_follow(ev);
+                return Ok(());
+            }
+            Gesture::Trim { .. } => {
+                self.tool.gesture = g;
+                return self.trim_drag(ev);
+            }
+            Gesture::TrimJoin { .. } => {
+                self.tool.gesture = g;
+                return self.trim_join_drag(ev);
+            }
+            Gesture::ExtendDrag { .. } => {
+                self.tool.gesture = g;
+                return self.extend_drag(ev);
+            }
+            Gesture::ShadowDrag { .. } => {
+                self.tool.gesture = g;
+                return self.shadow_drag(ev);
+            }
+            Gesture::PerspectiveDrag { .. } => {
+                self.tool.gesture = g;
+                return self.perspective_drag(ev);
+            }
+            Gesture::SlideAnchor(_) => {
+                self.tool.gesture = g;
+                return self.slide_anchor_drag(ev);
+            }
+            Gesture::BsplineDrag { index } => {
+                let index = *index;
+                self.tool.gesture = g;
+                return self.bspline_drag(index, ev);
+            }
             Gesture::Draw { start, id, parent, targets } => {
                 let (start, id, parent, targets) = (*start, *id, *parent, targets.clone());
                 self.tool.gesture = g;
@@ -489,6 +528,10 @@ impl Session {
                 let doc = self.doc()?.clone();
                 if handle == crate::shape_handles::ShapeHandle::FontSize {
                     self.preview(|doc, _| crate::shape_handles::scale_text(doc, id, start, ev.p(), ev.zoom))?;
+                } else if handle == crate::shape_handles::ShapeHandle::ContourOffset {
+                    self.preview(|doc, _| crate::cmd::contour::drag_handle(doc, id, ev.p()))?;
+                } else if handle == crate::shape_handles::ShapeHandle::BlockShadow {
+                    self.preview(|doc, _| crate::cmd::block_shadow::drag_handle(doc, id, ev.p()))?;
                 } else if let Some(props) = crate::shape_handles::drag(&doc, id, handle, ev.p(), ev.alt) {
                     self.preview(|doc, _| crate::cmd::props::apply("node.set", doc, id, &props))?;
                 }
@@ -525,6 +568,10 @@ impl Session {
                 Ok(())
             }
             Gesture::Vector(_) | Gesture::ShapeBuild { .. } | Gesture::Origin => Ok(()),
+            Gesture::GradientDraw { .. } | Gesture::GradientHandle { .. } => {
+                self.tool.gesture = g;
+                return self.gradient_move(ev);
+            }
             Gesture::Connect { from, start } => {
                 let (from, start) = (*from, *start);
                 self.connect_drag(ev, from, start);

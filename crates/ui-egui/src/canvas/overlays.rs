@@ -73,6 +73,12 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     }
     // The 3-point rectangle or ellipse being drawn.
     three_point_outline(app, painter, accent(painter));
+    point_markers(app, painter, accent(painter));
+    // Virtual segment delete: the stretches a release would remove, in red.
+    for line in &app.session.tool.overlay.trim {
+        let pts: Vec<Pos2> = line.iter().map(|[x, y]| app.to_screen(*x, *y)).collect();
+        painter.add(Shape::line(pts, egui::Stroke::new(3.0, Color32::from_rgb(0xe5, 0x39, 0x35))));
+    }
     // The curvature comb on the selected shapes (View ▸ Curvature comb).
     if view.show_curvature {
         super::curvature_comb::draw(app, painter, &doc, &sel, zoom, accent(painter));
@@ -155,6 +161,25 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     }
     // Pen path.
     pen_overlay(app, painter, zoom);
+    // The Curvature tool's ghost: the curve from its last point to the pointer, dashed.
+    if ov.ghost.len() > 1 {
+        let pts: Vec<Pos2> = ov.ghost.iter().map(|[x, y]| app.to_screen(*x, *y)).collect();
+        painter.add(Shape::dashed_line(&pts, stroke(accent(painter), 1.5), 5.0, 3.0));
+    }
+    // The Curvature tool shows the points of the selected vectors at once, without waiting for the pointer:
+    // smooth points as circles, corners as squares.
+    for (q, corner) in app.session.curvature_selected_points() {
+        let c = app.to_screen(q[0], q[1]);
+        let r = 4.0;
+        if corner {
+            let square = egui::Rect::from_center_size(c, egui::vec2(2.0 * r, 2.0 * r));
+            painter.rect_filled(square, CornerRadius::ZERO, egui::Color32::WHITE);
+            painter.rect_stroke(square, CornerRadius::ZERO, stroke(accent(painter), 1.5), StrokeKind::Inside);
+        } else {
+            painter.circle_filled(c, r, egui::Color32::WHITE);
+            painter.circle_stroke(c, r, stroke(accent(painter), 1.5));
+        }
+    }
     crosshair_overlay(app, painter);
     // Eraser brush (vector edit mode).
     if let Some([x, y, r]) = ov.brush {
@@ -421,8 +446,9 @@ fn selection_overlay(
     if app.session.tool.tool != ToolId::ShapeBuilder && app.session.tool.overlay.measure_box.is_none() {
         constraint_lines(app, painter, ds, doc, sel);
     }
-    // The shape builder reshapes by regions: no transform box.
-    if app.session.tool.tool != ToolId::ShapeBuilder
+    // The shape builder reshapes by regions and the Perspective tool has its own four corner handles:
+    // no transform box (its corners would sit right on the perspective ones).
+    if !matches!(app.session.tool.tool, ToolId::ShapeBuilder | ToolId::Perspective)
         && let Some(b) = geo.bbox.map(|b| b.map(|p| p + page_shift))
         && let Some((w, h)) = geo.size
     {
@@ -541,10 +567,21 @@ fn three_point_outline(app: &FigApp, painter: &egui::Painter, colour: Color32) {
     if ov.outline_closed {
         painter.add(Shape::closed_line(pts, line));
     } else {
-        for p in &pts {
+        // Only the two ends are marked (a curve's preview has many points between them).
+        for p in [pts.first(), pts.last()].into_iter().flatten() {
             painter.circle_filled(*p, 3.0, colour);
         }
         painter.add(Shape::line(pts, line));
+    }
+}
+
+/// The points a point tool (Circle, 3-point arc, Spiral) has had dropped so far: a white dot with an
+/// accent ring each, so that a placed point shows even where the shape's outline is closed.
+fn point_markers(app: &FigApp, painter: &egui::Painter, colour: Color32) {
+    for [x, y] in &app.session.tool.overlay.markers {
+        let p = app.to_screen(*x, *y);
+        painter.circle_filled(p, 4.5, Color32::WHITE);
+        painter.circle_stroke(p, 4.5, egui::Stroke::new(1.5, colour));
     }
 }
 
@@ -782,6 +819,8 @@ fn shape_overlay(app: &FigApp, painter: &egui::Painter, col: Color32) {
             ShapeHandle::Ratio => format!("{} {}%", tr("Ratio"), hint.value),
             ShapeHandle::Count => format!("{} {}", tr("Count"), hint.value),
             ShapeHandle::FontSize => format!("{} {}", tr("Font size"), hint.value),
+            ShapeHandle::ContourOffset => format!("{} {}", tr("Distance"), hint.value),
+            ShapeHandle::BlockShadow => format!("{} {}", tr("Depth"), hint.value),
         };
         // The text size handle sits on the bottom edge, over the "W × H" label: read out below it.
         let (at, align) =

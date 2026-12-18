@@ -91,7 +91,8 @@ mod tests {
         let below = three_point_box(ThreePointShape::Rectangle, Point::new(0.0, 0.0), Point::new(100.0, 0.0), Point::new(40.0, 30.0), false).unwrap();
         assert!(close(below.origin, Point::new(0.0, 0.0)));
         assert_eq!((below.width, below.height, below.angle), (100.0, 30.0, 0.0));
-        let above = three_point_box(ThreePointShape::Rectangle, Point::new(0.0, 0.0), Point::new(100.0, 0.0), Point::new(40.0, -20.0), false).unwrap();
+        let above =
+            three_point_box(ThreePointShape::Rectangle, Point::new(0.0, 0.0), Point::new(100.0, 0.0), Point::new(40.0, -20.0), false).unwrap();
         assert!(close(above.origin, Point::new(0.0, -20.0)));
         assert_eq!((above.width, above.height), (100.0, 20.0));
     }

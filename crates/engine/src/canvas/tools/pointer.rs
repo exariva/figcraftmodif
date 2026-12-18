@@ -108,6 +108,12 @@ impl Session {
     }
 
     pub fn set_tool(&mut self, t: ToolId) {
+        if self.tool.tool == ToolId::Curvature
+            && t != ToolId::Curvature
+            && let Err(e) = self.curvature_finish()
+        {
+            log::warn!("finishing the Curvature tool on tool switch: {e}");
+        }
         if self.tool.tool == ToolId::Pen
             && t != ToolId::Pen
             && let Err(e) = self.pen_finish()
@@ -120,6 +126,12 @@ impl Session {
         {
             log::warn!("finishing the b-spline on tool switch: {e}");
         }
+        if self.tool.tool == ToolId::Polyline
+            && t != ToolId::Polyline
+            && let Err(e) = self.polyline_finish()
+        {
+            log::warn!("finishing the polyline on tool switch: {e}");
+        }
         if !matches!(t, ToolId::Move | ToolId::Scale | ToolId::Hand) && self.ds().is_ok_and(|d| d.vector_edit.is_some()) {
             let _ = crate::vectoredit::end(self);
         }
@@ -130,6 +142,9 @@ impl Session {
         self.tool.tool = t;
         self.tool.gesture = Gesture::None;
         self.tool.three_point = None;
+        self.tool.point_draft = None;
+        self.tool.join_first = None;
+        self.tool.tj_ends.clear();
         self.tool.highlighter_preview = None;
         self.tool.pick_only = false;
         // The tool's cursor shows before the pointer moves.
@@ -152,7 +167,7 @@ impl Session {
     }
 
     /// The tool pointer events go to: in Dev Mode every tool but the hand and comments selects.
-    fn acting_tool(&self) -> ToolId {
+    pub(super) fn acting_tool(&self) -> ToolId {
         match self.tool.tool {
             t if self.tool.dev_mode && !t.works_in_dev_mode() => ToolId::Move,
             t => t,
@@ -169,6 +184,14 @@ impl Session {
 
     /// Feed one pointer event to the current tool.
     pub fn pointer(&mut self, ev: &PointerEvent) -> Result<()> {
+        // The drawing tools that place points see the position snapped (see `snap_draw`).
+        match self.snap_draw_event(ev) {
+            Some(snapped) => self.pointer_at(&snapped),
+            None => self.pointer_at(ev),
+        }
+    }
+
+    fn pointer_at(&mut self, ev: &PointerEvent) -> Result<()> {
         // A held button sends the same move every frame: running the gesture again would only
         // rebuild the same preview (a new document, and a canvas render, every frame).
         if ev.kind != PointerKind::Move {
@@ -196,7 +219,13 @@ impl Session {
             return self.shape_builder_pointer(ev);
         }
         match ev.kind {
-            PointerKind::Hover => self.hover(ev),
+            PointerKind::Hover => {
+                self.hover(ev)?;
+                if tool == ToolId::Curvature {
+                    self.curvature_hover(ev);
+                }
+                Ok(())
+            }
             PointerKind::Down => match tool {
                 ToolId::Move | ToolId::Scale => {
                     // While a board's vote runs, a click on an object votes.
@@ -220,6 +249,14 @@ impl Session {
                 ToolId::TextOnPath => self.text_on_path_down(ev),
                 ToolId::Pen => self.pen_down(ev),
                 ToolId::Bspline => self.bspline_down(ev),
+                ToolId::TrimCrossings => self.trim_down(ev),
+                ToolId::TrimJoin => self.trim_join_down(ev),
+                ToolId::ExtendPath => self.extend_down(ev),
+                ToolId::BlockShadow => self.shadow_down(ev),
+                ToolId::Perspective => self.perspective_down(ev),
+                ToolId::SlideAnchor => self.slide_anchor_down(ev),
+                ToolId::Polyline => self.polyline_down(ev),
+                ToolId::Curvature => self.curvature_down(ev),
                 ToolId::Pencil => {
                     // The preview draws in the colour the stroke will have (#1741).
                     self.tool.overlay.pen_color = self.pencil_color_at(ev.p()).ok();
@@ -232,15 +269,32 @@ impl Session {
                 }
                 ToolId::Annotation => self.annotation_down(ev),
                 ToolId::Eyedropper => self.eyedrop(ev),
+                ToolId::Gradient | ToolId::Transparency => self.gradient_down(ev),
+                t if t.is_brush() => self.brush_down(ev),
                 ToolId::ThreePointRectangle | ToolId::ThreePointEllipse => self.three_point_down(ev),
+                ToolId::Circle | ToolId::ThreePointArc | ToolId::Spiral => self.point_tool_down(ev),
                 t if t.on_boards() => self.board_down(ev),
                 t if t.draws_shape() => self.draw_down(ev),
                 _ => Ok(()),
             },
-            PointerKind::Move => self.drag(ev),
+            PointerKind::Move if tool == ToolId::Curvature && self.curvature_dragging() => self.curvature_move(ev),
+            PointerKind::Move if tool.is_brush() && self.brush_active() => self.brush_move(ev),
+            PointerKind::Move => {
+                self.drag(ev)?;
+                if tool == ToolId::Curvature {
+                    self.curvature_hover(ev);
+                }
+                Ok(())
+            }
+            PointerKind::Up if tool == ToolId::Curvature => self.curvature_up(ev),
+            PointerKind::Up if tool.is_brush() => self.brush_up(),
             PointerKind::Up => self.up(ev),
             PointerKind::DoubleClick => match tool {
+                ToolId::Circle | ToolId::ThreePointArc | ToolId::Spiral => self.point_tool_enter(),
                 ToolId::Bspline => self.bspline_finish(),
+                ToolId::Polyline => self.polyline_finish(),
+                ToolId::Curvature => self.curvature_double_click(ev),
+                ToolId::Gradient | ToolId::Transparency => self.gradient_double_click(ev),
                 _ => self.double_click(ev),
             },
         }
@@ -280,7 +334,29 @@ impl Session {
 
     pub(super) fn hover(&mut self, ev: &PointerEvent) -> Result<()> {
         let tool = self.acting_tool();
+        if matches!(tool, ToolId::Gradient | ToolId::Transparency) {
+            return self.gradient_hover(ev);
+        }
         self.three_point_follow(ev);
+        self.point_tool_follow(ev);
+        if tool == ToolId::Bspline {
+            self.bspline_follow(ev);
+        }
+        if tool == ToolId::TrimCrossings {
+            self.trim_hover(ev);
+        } else if tool == ToolId::TrimJoin {
+            self.trim_join_hover(ev);
+        } else if tool == ToolId::ExtendPath {
+            self.extend_path_hover(ev);
+        } else if !self.tool.overlay.trim.is_empty() {
+            self.tool.overlay.trim.clear();
+        }
+        if tool == ToolId::Polyline {
+            self.polyline_follow(ev);
+        }
+        if tool == ToolId::SlideAnchor {
+            self.slide_anchor_hover(ev);
+        }
         let ds = self.ds()?;
         let (doc, sel, page) = (ds.doc.clone(), ds.selection.clone(), ds.page);
         let mut cursor = tool.cursor();
@@ -371,7 +447,9 @@ impl Session {
                 self.tool.overlay.rubber_handle = (out.hypot() > 0.0).then_some([last.x + out.x, last.y + out.y]);
             }
         }
-        self.tool.overlay.guides = guides;
+        if !tool.snaps_points() {
+            self.tool.overlay.guides = guides;
+        }
         if tool == ToolId::Connector {
             self.connector_hover(ev);
         }

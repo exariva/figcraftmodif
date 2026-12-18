@@ -501,6 +501,7 @@ fn paint_row(p: &figcraft_color::Paint, fmt: ColorFormat) -> Prop {
                 GradientKind::Radial => "Radial",
                 GradientKind::Angular => "Angular",
                 GradientKind::Diamond => "Diamond",
+                GradientKind::Freeform => "Freeform",
             };
             let stops: Vec<String> = g.stops.iter().map(|s| format!("{} {}%", fmt.format(s.color), (s.position * 100.0).round())).collect();
             let r = prop(kind, stops.join(", "));

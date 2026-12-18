@@ -30,6 +30,14 @@ pub fn normalize(doc: &mut Document, before: &Document) {
     test_panic();
     // Only what was touched since the last normalisation (edited, added or removed).
     let mut touched: BTreeSet<NodeId> = doc.take_dirty();
+    // Contour groups follow edits of the shape inside them (colours, outline, size, place).
+    if cmd::contour::refresh_live(doc, &touched) {
+        touched.extend(doc.take_dirty());
+    }
+    // Block shadows follow the shape they are cast from.
+    if cmd::block_shadow::refresh_live(doc, &touched) {
+        touched.extend(doc.take_dirty());
+    }
     // A variable or style edit changes no layer directly, but bound and linked layers must follow it.
     if touched.is_empty() && doc.variables == before.variables && doc.styles == before.styles {
         return;

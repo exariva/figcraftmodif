@@ -198,3 +198,63 @@ fn a_bad_update_changes_nothing() {
     assert!(s.execute("vector.contourUpdate", &json!({"ids": [g], "direction": "sideways"})).is_err());
     assert_eq!(s.doc().unwrap().node(g).unwrap().children.len(), 3);
 }
+
+#[test]
+fn rings_follow_the_shape_without_pressing_refresh() {
+    let mut s = Session::new();
+    let r = red_rectangle(&mut s);
+    let g = id(&contour(&mut s, r, json!({"steps": 1, "offset": 10}))["ids"][0]);
+    // A colour change on the shape inside the group.
+    s.execute("fill.set", &json!({"ids": [r], "color": "#0000FF"})).unwrap();
+    let kids = s.doc().unwrap().node(g).unwrap().children.clone();
+    let ring = colour_of(&s, kids[0]);
+    assert!(ring.r > 0.9 && ring.b > 0.9, "the ring already blends blue to white: {ring:?}");
+    // A size change.
+    s.execute("node.set", &json!({"ids": [r], "width": 200})).unwrap();
+    let doc = s.doc().unwrap();
+    assert!((doc.node(g).unwrap().width - 220.0).abs() < 2.0, "{}", doc.node(g).unwrap().width);
+}
+
+#[test]
+fn a_contour_group_that_is_only_moved_is_not_rebuilt() {
+    let mut s = Session::new();
+    let r = red_rectangle(&mut s);
+    let g = id(&contour(&mut s, r, json!({"steps": 2}))["ids"][0]);
+    let before = s.doc().unwrap().node(g).unwrap().children.clone();
+    s.execute("node.set", &json!({"ids": [g], "x": 300, "y": 300})).unwrap();
+    // Moving the group moves the shape's page position, so the rings are made again, but the layers stay a contour group of the same size.
+    let after = s.doc().unwrap().node(g).unwrap().children.clone();
+    assert_eq!(before.len(), after.len());
+    assert!((s.doc().unwrap().node(g).unwrap().width - 140.0).abs() < 2.0);
+}
+
+#[test]
+fn the_handle_sits_where_the_outermost_ring_is_and_dragging_it_sets_the_distance() {
+    use crate::tools::{PointerEvent, PointerKind};
+    let mut s = Session::new();
+    let r = red_rectangle(&mut s);
+    let g = id(&contour(&mut s, r, json!({"steps": 3, "offset": 10}))["ids"][0]);
+    s.execute("tool.move", &json!({})).unwrap();
+    s.execute("node.select", &json!({"ids": [g]})).ok();
+    let handles = s.shape_handles();
+    assert_eq!(handles.len(), 1, "{handles:?}");
+    let [x, y] = handles[0].1;
+    assert!((x - 50.0).abs() < 1.0 && (y + 30.0).abs() < 1.0, "{x},{y}");
+    let ev = |kind, x: f64, y: f64| PointerEvent::at(kind, x, y, 1.0);
+    s.pointer(&ev(PointerKind::Down, x, y)).unwrap();
+    s.pointer(&ev(PointerKind::Move, 50.0, -45.0)).unwrap();
+    s.pointer(&ev(PointerKind::Up, 50.0, -45.0)).unwrap();
+    let doc = s.doc().unwrap();
+    let w = doc.node(g).unwrap().width;
+    assert!((w - 190.0).abs() < 2.0, "three rings of 15 px: {w}");
+    let saved = doc.node(g).unwrap().plugin_data.get(crate::cmd::contour::DATA_KEY).unwrap().clone();
+    assert!(saved.contains("\"offset\":15"), "{saved}");
+}
+
+#[test]
+fn contours_to_the_centre_have_no_handle() {
+    let mut s = Session::new();
+    let r = red_rectangle(&mut s);
+    let g = id(&contour(&mut s, r, json!({"direction": "center", "offset": 10}))["ids"][0]);
+    assert!(crate::cmd::contour::handle(s.doc().unwrap(), g).is_none());
+}

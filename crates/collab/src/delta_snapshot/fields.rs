@@ -172,6 +172,7 @@ fn every_node_field_visited(n: &Node) {
         board: _,
         // Not a delta: `encode_one_node` sends a node whose motion differs from its source in full.
         motion: _,
+        transparency: _,
     } = n;
 }
 

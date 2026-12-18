@@ -233,9 +233,11 @@ pub fn end_released_drag(app: &mut FigApp, ctx: &egui::Context) -> bool {
     true
 }
 
-/// The gradient being edited (single node, picker open on a gradient paint).
+/// The gradient being edited (single node, picker open on a gradient paint, or Gradient tool active).
 fn gradient_target(app: &FigApp) -> Option<(NodeId, bool, usize, figcraft_color::Gradient)> {
-    let Some(PickerTarget::Paint { fills, index, ids }) = &app.ui.picker else { return None };
+    let Some(PickerTarget::Paint { fills, index, ids }) = &app.ui.picker else {
+        return app.session.active_gradient();
+    };
     let id = *ids.first()?;
     if ids.len() != 1 {
         return None;
@@ -484,8 +486,65 @@ fn al_zones(app: &FigApp) -> Option<Zones> {
     Some(Zones { id, bands, gaps, tracks })
 }
 
+/// The Perspective tool: the outline of the selection's plane and its four corner handles.
+fn draw_perspective(app: &FigApp, painter: &egui::Painter) {
+    let Some((_, quad)) = app.session.perspective_plane() else { return };
+    let pts: Vec<Pos2> = quad.iter().map(|p| app.to_screen(p.x, p.y)).collect();
+    for i in 0..pts.len() {
+        let seg = [pts[i], pts[(i + 1) % pts.len()]];
+        painter.line_segment(seg, Stroke::new(3.0, Color32::from_black_alpha(90)));
+        painter.line_segment(seg, Stroke::new(1.5, Color32::WHITE));
+    }
+    for p in &pts {
+        let r = Rect::from_center_size(*p, vec2(9.0, 9.0));
+        painter.rect_filled(r, CornerRadius::same(2), Color32::WHITE);
+        painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.5, Color32::from_black_alpha(160)), StrokeKind::Outside);
+    }
+}
+
+/// The layer's other transparency masks, faint: each one's line, its two end handles and its
+/// number. A click on one of those handles makes it the current mask.
+fn draw_other_masks(app: &FigApp, painter: &egui::Painter, id: NodeId) {
+    let Some(masks) = app.session.doc().ok().and_then(|d| d.node(id)).map(|n| n.transparency.clone()) else { return };
+    let cur = app.session.tool.gradient.paint_index.min(masks.len().saturating_sub(1));
+    for (i, g) in masks.iter().enumerate().filter(|(i, _)| *i != cur) {
+        let (Some(a), Some(b)) = (unit_to_screen(app, id, g.from), unit_to_screen(app, id, g.to)) else { continue };
+        painter.line_segment([a, b], Stroke::new(1.5, Color32::from_white_alpha(140)));
+        for p in [a, b] {
+            painter.circle_filled(p, 4.0, Color32::from_white_alpha(170));
+            painter.circle_stroke(p, 4.0, Stroke::new(1.0, Color32::from_black_alpha(150)));
+        }
+        painter.text(a + vec2(6.0, -6.0), egui::Align2::LEFT_BOTTOM, format!("{}", i + 1), crate::theme::regular(10.0), Color32::WHITE);
+    }
+}
+
 /// The gradient's line, stops and end handles on the canvas.
 fn draw_gradient(app: &FigApp, painter: &egui::Painter, id: NodeId, g: &figcraft_color::Gradient) {
+    let selected: usize = if app.ui.picker.is_some() {
+        painter.ctx().data(|d| d.get_temp(crate::colorpicker::stop_id())).unwrap_or(0)
+    } else {
+        app.session.tool.gradient.selected_stop
+    };
+    if g.kind == figcraft_color::GradientKind::Freeform {
+        for (i, s) in g.stops.iter().enumerate() {
+            let pt = g.points.get(i).copied().unwrap_or_else(|| {
+                let t = f64::from(s.position);
+                (g.from.0 + (g.to.0 - g.from.0) * t, g.from.1 + (g.to.1 - g.from.1) * t)
+            });
+            let Some(p) = unit_to_screen(app, id, pt) else { continue };
+            let fill = if app.session.tool.tool == figcraft_engine::ToolId::Transparency {
+                Color32::from_gray((s.color.a.clamp(0.0, 1.0) * 255.0).round() as u8)
+            } else {
+                crate::theme::doc_c32(painter.ctx(), s.color.with_alpha(1.0))
+            };
+            painter.circle_filled(p, 7.0, fill);
+            painter.circle_stroke(p, 7.0, Stroke::new(2.0, Color32::WHITE));
+            if i == selected {
+                painter.circle_stroke(p, 9.0, Stroke::new(1.5, crate::theme::canvas_accent(painter.ctx())));
+            }
+        }
+        return;
+    }
     let (Some(a), Some(b), Some(c)) = (unit_to_screen(app, id, g.from), unit_to_screen(app, id, g.to), unit_to_screen(app, id, g.width)) else {
         return;
     };
@@ -494,11 +553,16 @@ fn draw_gradient(app: &FigApp, painter: &egui::Painter, id: NodeId, g: &figcraft
     if g.kind != figcraft_color::GradientKind::Linear {
         painter.add(Shape::dashed_line(&[a, c], Stroke::new(1.0, Color32::WHITE), 4.0, 3.0));
     }
-    let selected: usize = painter.ctx().data(|d| d.get_temp(crate::colorpicker::stop_id())).unwrap_or(0);
     for (i, s) in g.stops.iter().enumerate() {
         let p = a + (b - a) * s.position;
         let r = Rect::from_center_size(p, vec2(12.0, 12.0));
-        painter.rect_filled(r, CornerRadius::same(2), crate::theme::doc_c32(painter.ctx(), s.color.with_alpha(1.0)));
+        // A transparency handle shows each point's opacity as a grey (white = opaque, black = clear).
+        let fill = if app.session.tool.tool == figcraft_engine::ToolId::Transparency {
+            Color32::from_gray((s.color.a.clamp(0.0, 1.0) * 255.0).round() as u8)
+        } else {
+            crate::theme::doc_c32(painter.ctx(), s.color.with_alpha(1.0))
+        };
+        painter.rect_filled(r, CornerRadius::same(2), fill);
         painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(2.0, Color32::WHITE), StrokeKind::Outside);
         if i == selected {
             painter.rect_stroke(
@@ -544,8 +608,15 @@ pub fn draw(app: &mut FigApp, painter: &egui::Painter) {
         app.ui.crop = None;
     }
     let app = &*app;
+    if app.session.tool.tool == figcraft_engine::ToolId::Perspective {
+        draw_perspective(app, painter);
+        return;
+    }
     if let Some((id, _, _, g)) = gradient_target(app) {
         draw_gradient(app, painter, id, &g);
+        if app.session.tool.tool == figcraft_engine::ToolId::Transparency {
+            draw_other_masks(app, painter, id);
+        }
         return;
     }
     if let Some((id, _, e)) = blur_target(app, painter.ctx()) {
@@ -643,12 +714,35 @@ pub fn input(app: &mut FigApp, ctx: &egui::Context, pos: Pos2) -> Input {
         }
         if released || !down {
             let _ = app.session.commit_interaction();
+            app.session.clear_gradient_guides();
             ctx.data_mut(|d| d.remove::<Drag>(drag_id()));
         }
         return Input::Captured;
     }
-    // Hover cursors / press to start.
-    if let Some((id, fills, index, g)) = gradient_target(app) {
+    // Hover cursors / press to start (when the colour picker is open; the Gradient tool handles its own).
+    if app.ui.picker.is_some()
+        && let Some((id, fills, index, g)) = gradient_target(app)
+    {
+        if g.kind == figcraft_color::GradientKind::Freeform {
+            let hit = g.stops.iter().enumerate().position(|(i, s)| {
+                let pt = g.points.get(i).copied().unwrap_or_else(|| {
+                    let t = f64::from(s.position);
+                    (g.from.0 + (g.to.0 - g.from.0) * t, g.from.1 + (g.to.1 - g.from.1) * t)
+                });
+                unit_to_screen(app, id, pt).is_some_and(|p| (p - pos).length() <= 8.0)
+            });
+            if let Some(i) = hit {
+                ctx.set_cursor_icon(egui::CursorIcon::Grab);
+                if pressed {
+                    ctx.data_mut(|d| d.insert_temp(crate::colorpicker::stop_id(), i));
+                    app.session.tool.gradient.selected_stop = i;
+                    let _ = app.session.begin_interaction("Edit gradient");
+                    ctx.data_mut(|d| d.insert_temp(drag_id(), Drag::Gradient { id, fills, index, which: 3 + i }));
+                }
+                return Input::Captured;
+            }
+            return Input::Ignored;
+        }
         let pts = [unit_to_screen(app, id, g.from), unit_to_screen(app, id, g.to), unit_to_screen(app, id, g.width)];
         for (which, p) in pts.iter().enumerate() {
             if which == 2 && g.kind == figcraft_color::GradientKind::Linear {
@@ -659,6 +753,13 @@ pub fn input(app: &mut FigApp, ctx: &egui::Context, pos: Pos2) -> Input {
             {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
                 if pressed {
+                    // The start and end handles sit on the stops at the two ends of the line by
+                    // position, which are not always the first and last in the list.
+                    if which < 2 && !g.stops.is_empty() {
+                        let sel = g.end_stop_index(which == 1).unwrap_or(0);
+                        ctx.data_mut(|d| d.insert_temp(crate::colorpicker::stop_id(), sel));
+                        app.session.tool.gradient.selected_stop = sel;
+                    }
                     let _ = app.session.begin_interaction("Edit gradient");
                     ctx.data_mut(|d| d.insert_temp(drag_id(), Drag::Gradient { id, fills, index, which }));
                 }
@@ -690,6 +791,7 @@ pub fn input(app: &mut FigApp, ctx: &egui::Context, pos: Pos2) -> Input {
                 }
             };
             ctx.data_mut(|d| d.insert_temp(crate::colorpicker::stop_id(), stop));
+            app.session.tool.gradient.selected_stop = stop;
             ctx.data_mut(|d| d.insert_temp(drag_id(), Drag::Gradient { id, fills, index, which: 3 + stop }));
         }
         return Input::Captured;
@@ -775,14 +877,31 @@ fn apply(app: &mut FigApp, drag: &Drag, pos: Pos2, modifiers: egui::Modifiers) {
             let Some(list) = edited_list(app, &n, *fills) else { return };
             let Some(mut paint) = list.get(*index).cloned() else { return };
             if let PaintKind::Gradient(g) = &mut paint.kind {
+                // Object snapping as in the Gradient tool (Ctrl switches it off).
+                let ctrl = modifiers.ctrl;
+                let u = if *which < 3 { app.session.snap_gradient_unit(*id, u, zoom, ctrl) } else { u };
                 match which {
                     0 => g.from = u,
                     1 => g.to = u,
                     2 => g.width = u,
                     stop => {
-                        let (Some(a), Some(b)) = (unit_to_screen(app, *id, g.from), unit_to_screen(app, *id, g.to)) else { return };
-                        if let (Some((t, _)), Some(st)) = (line_param(a, b, pos), g.stops.get_mut(stop - 3)) {
-                            st.position = t as f32;
+                        if g.kind == figcraft_color::GradientKind::Freeform {
+                            g.ensure_freeform_points();
+                            if let Some(pt) = g.points.get_mut(stop - 3) {
+                                *pt = (u.0.clamp(0.0, 1.0), u.1.clamp(0.0, 1.0));
+                            }
+                        } else {
+                            let (Some(a), Some(b)) = (unit_to_screen(app, *id, g.from), unit_to_screen(app, *id, g.to)) else { return };
+                            // A colour point jumps to an object part only when that part lies on the line.
+                            let su = app.session.snap_gradient_unit(*id, u, zoom, ctrl);
+                            let mut q = pos;
+                            match unit_to_screen(app, *id, su) {
+                                Some(sp) if line_param(a, b, sp).is_some_and(|(_, d)| d <= 6.0) => q = sp,
+                                _ => app.session.clear_gradient_guides(),
+                            }
+                            if let (Some((t, _)), Some(st)) = (line_param(a, b, q), g.stops.get_mut(stop - 3)) {
+                                st.position = t as f32;
+                            }
                         }
                     }
                 }

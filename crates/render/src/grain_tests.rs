@@ -173,7 +173,14 @@ fn texture_moves_far_into_a_wide_layer_stay_put() {
     let n = d.get_mut(r).unwrap();
     // Black and white stripes, 3 units each: a pixel's neighbours differ.
     let stops = (0..=800).map(|i| ColorStop { position: i as f32 / 800.0, color: if i % 2 == 0 { Color::BLACK } else { Color::WHITE } }).collect();
-    n.fills = vec![Paint::gradient(Gradient { kind: GradientKind::Linear, stops, from: (0.0, 0.5), to: (1.0, 0.5), width: (0.0, 1.0) })];
+    n.fills = vec![Paint::gradient(Gradient {
+        kind: GradientKind::Linear,
+        stops,
+        from: (0.0, 0.5),
+        to: (1.0, 0.5),
+        width: (0.0, 1.0),
+        ..Gradient::default_for(GradientKind::Linear, Color::BLACK)
+    })];
     n.effects =
         vec![Effect { kind: EffectKind::Texture(Texture { size: 1.0, radius: 12.0, clip_to_shape: false, ..Texture::default() }), visible: true }];
     let view = |x: f64, w: u32| View { origin: (x, -20.0), scale: 1.0, width: w, height: 100 };

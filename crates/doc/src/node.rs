@@ -483,6 +483,9 @@ pub struct Node {
     pub height: f64,
     #[serde(default, skip_serializing_if = "is_default")]
     pub fills: Vec<Paint>,
+    /// Non-destructive transparency gradients applied over the layer's rendered alpha.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transparency: Vec<figcraft_color::Gradient>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub strokes: Vec<Paint>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -767,6 +770,7 @@ impl Node {
             width: width.max(0.0),
             height: height.max(0.0),
             fills,
+            transparency: Vec::new(),
             strokes,
             stroke,
             effects: Vec::new(),

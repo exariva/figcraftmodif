@@ -11,6 +11,8 @@
 mod align_tests;
 #[cfg(test)]
 mod alt_tests;
+pub mod extend_path;
+pub mod join_ends;
 pub mod ops;
 #[cfg(test)]
 mod pen_wobble_tests;
@@ -21,11 +23,18 @@ mod position_tests;
 pub mod regions;
 #[cfg(test)]
 mod regions_tests;
+pub mod slide_anchor;
+#[cfg(test)]
+mod slide_anchor_tests;
 #[cfg(test)]
 mod tests;
 pub mod transform;
 #[cfg(test)]
 mod transform_tests;
+pub mod trim_crossings;
+pub mod virtual_segment;
+#[cfg(test)]
+mod virtual_segment_tests;
 mod width;
 #[cfg(test)]
 mod width_sides_tests;
@@ -56,12 +65,15 @@ pub enum VTool {
     Lasso,
     Cut,
     Eraser,
+    /// Extend path (VectorCraft): drag an open end to carry the path on, or back along itself.
+    Extend,
     /// Variable width: width points along the stroke.
     Width,
 }
 
 impl VTool {
-    pub const ALL: [VTool; 8] = [VTool::Move, VTool::Pen, VTool::Bend, VTool::Paint, VTool::Lasso, VTool::Cut, VTool::Eraser, VTool::Width];
+    pub const ALL: [VTool; 9] =
+        [VTool::Move, VTool::Pen, VTool::Bend, VTool::Paint, VTool::Lasso, VTool::Cut, VTool::Eraser, VTool::Extend, VTool::Width];
     pub fn id(self) -> &'static str {
         match self {
             VTool::Move => "move",
@@ -71,6 +83,7 @@ impl VTool {
             VTool::Lasso => "lasso",
             VTool::Cut => "cut",
             VTool::Eraser => "eraser",
+            VTool::Extend => "extend",
             VTool::Width => "width",
         }
     }
@@ -86,6 +99,7 @@ impl VTool {
             VTool::Lasso => "Lasso",
             VTool::Cut => "Cut",
             VTool::Eraser => "Eraser",
+            VTool::Extend => "Extend path",
             VTool::Width => "Variable width",
         }
     }
@@ -99,6 +113,7 @@ impl VTool {
             VTool::Lasso => "Q",
             VTool::Cut => "X",
             VTool::Eraser => "Shift+E",
+            VTool::Extend => "Shift+L",
             VTool::Width => "Shift+W",
         }
     }
@@ -929,6 +944,11 @@ pub fn key(s: &mut Session, name: &str, shift: bool, alt: bool, cmd: bool) -> Re
         ("Q", false, false, false) => set_tool(s, VTool::Lasso)?,
         ("X", false, false, false) => set_tool(s, VTool::Cut)?,
         ("E", true, false, false) => set_tool(s, VTool::Eraser)?,
+        ("L", true, false, false) => set_tool(s, VTool::Extend)?,
+        // E changes how the Extend tool carries an end on (straight, curve, arc).
+        ("E", false, false, false) if s.ds().is_ok_and(|d| d.vector_edit.as_ref().is_some_and(|v| v.tool == VTool::Extend)) => {
+            s.tool.extend_mode = s.tool.extend_mode.next();
+        }
         ("W", true, false, false) => set_tool(s, VTool::Width)?,
         _ => return Ok(false),
     }
@@ -1211,6 +1231,46 @@ pub fn specs() -> Vec<CommandSpec> {
             };
             delete_selection(s, parts, false, true)?;
             Ok(json!({"ok": true}))
+        }),
+        spec!("vector.trimCrossings", "Virtual segment delete", "{x?, y?, tolerance?, x2?, y2?, points?} removes the stretches of paths and shapes between crossings (page points): x, y a click; with x2, y2 every stretch that rectangle touches; points [[x, y]...] every stretch that line crosses", true, |s, p| {
+            use trim_crossings::Pick;
+            let pick = if let Some(pts) = p.get("points").and_then(Value::as_array) {
+                let line = pts
+                    .iter()
+                    .filter_map(|q| {
+                        let q = q.as_array()?;
+                        Some(Point::new(q.first()?.as_f64()?, q.get(1)?.as_f64()?))
+                    })
+                    .take(trim_crossings::MAX_LINE_POINTS)
+                    .collect();
+                Pick::Line(line)
+            } else {
+                let a = Point::new(num_or(p, "x", 0.0), num_or(p, "y", 0.0));
+                if p.get("x2").is_some() {
+                    Pick::Rect(Rect::from_points(a, Point::new(num_or(p, "x2", a.x), num_or(p, "y2", a.y))))
+                } else {
+                    Pick::Click { at: a, tol: num_or(p, "tolerance", 4.0).max(0.0) }
+                }
+            };
+            let page = s.ds()?.page;
+            let n = trim_crossings::trim(s.doc_mut()?, page, &pick)?;
+            Ok(json!({"deleted": n}))
+        }),
+        spec!("vector.edit.extend", "Extend path end", "{length, mode?: straight|bezier|arc, vertices?} runs each selected open end on (a negative length shortens)", true, |s, p| {
+            let len = req_num("vector.edit.extend", p, "length")?;
+            let mode = p.get("mode").and_then(Value::as_str).and_then(extend_path::ExtendMode::parse).unwrap_or_default();
+            let ve = editing(s)?;
+            let verts = indices(p, "vertices").unwrap_or_else(|| ve.vertices.clone());
+            let id = ve.id;
+            let made = edit(s.doc_mut()?, id, |net| verts.iter().filter_map(|v| extend_path::extend_by(net, *v, len, mode)).collect::<Vec<_>>())?;
+            if made.is_empty() {
+                return Err(bad("vector.edit.extend", "select an end point of an open path"));
+            }
+            set_state(s, |ve| {
+                ve.vertices = made.clone();
+                ve.segments.clear();
+            })?;
+            Ok(json!({"vertices": made}))
         }),
         spec!("vector.edit.cornerRadius", "Point corner radius", "{radius, vertices?}", true, |s, p| {
             let r = req_num("vector.edit.cornerRadius", p, "radius")?.clamp(0.0, 1e6);

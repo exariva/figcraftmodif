@@ -21,11 +21,13 @@ use crate::theme::{COMPONENT, Tokens, regular, semibold};
 use crate::widgets::{self, Edit, FIELD_H, FieldEdit, Lead, PAD};
 use crate::{FigApp, RightTab};
 
+mod dockers;
 pub(crate) mod effects;
 mod inspect;
 mod menu;
 pub(crate) mod paints;
 mod stroke;
+mod styles;
 
 pub(crate) use effects::effect_open;
 use effects::{effects, grids};
@@ -175,6 +177,11 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
             ui.close();
         }
     });
+    // Style 3 (TraceDraw's dockers) takes everything under the top bar.
+    if styles::is_dockers(ui.ctx()) {
+        dockers::body(app, ui);
+        return;
+    }
     // Tabs row.
     let (tabs, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
     ui.painter().line_segment([tabs.left_top(), tabs.right_top()], Stroke::new(1.0, t.border));
@@ -233,14 +240,30 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
                 ui.close();
             }
         }
-        let toggles: [(&str, &str, bool); 5] = [
+        let toggles: [(&str, &str, bool); 4] = [
             (tr("Pixel grid"), "view.pixelGrid", v.pixel_grid),
-            (tr("Snap to pixel grid"), "view.snapPixel", v.snap_pixel),
             (tr("Layout grids"), "view.layoutGrids", v.layout_grids),
             (tr("Rulers"), "view.rulers", v.rulers),
             (tr("Outlines"), "view.outlines", v.outlines),
         ];
         for (label, cmd, on) in toggles {
+            if menu_check(ui, on, label, crate::shortcuts::shortcut(cmd).unwrap_or("")) {
+                app.run(cmd, json!({}));
+                ui.close();
+            }
+        }
+        // Right-panel style (Classic or Tabs).
+        ui.separator();
+        styles::menu_items(ui);
+        // Snapping, for every tool at once (TraceDraw's "Snap To" list): the pixel grid, objects
+        // (boxes and guides) and geometry (path points and edges). Also in the Preferences menu.
+        ui.separator();
+        let snaps: [(&str, &str, bool); 3] = [
+            (tr("Snap to pixel grid"), "view.snapPixel", v.snap_pixel),
+            (tr("Snap to objects"), "view.snapObjects", v.snap_objects),
+            (tr("Snap to geometry"), "view.snapGeometry", v.snap_geometry),
+        ];
+        for (label, cmd, on) in snaps {
             if menu_check(ui, on, label, crate::shortcuts::shortcut(cmd).unwrap_or("")) {
                 app.run(cmd, json!({}));
                 ui.close();
@@ -258,7 +281,7 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
         match app.ui.right_tab {
             // The Frame tool shows the frame presets.
             RightTab::Design if app.session.tool.tool == figcraft_engine::ToolId::Frame => crate::frame_presets::panel(app, ui),
-            RightTab::Design => design(app, ui),
+            RightTab::Design => styles::design_styled(app, ui),
             RightTab::Prototype => crate::proto_panel::prototype(app, ui),
             RightTab::Inspect => inspect(app, ui),
         }
@@ -334,7 +357,13 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     if vector_edit_none && arc_section(app, ui, &shown, &sel) || points_section(app, ui, &shown, &sel) {
         widgets::separator(ui);
     }
-    if contour_section(app, ui, &shown, &sel) {
+    if crate::panels::contour_panel::section(app, ui, &shown, &sel) {
+        widgets::separator(ui);
+    }
+    if crate::panels::block_shadow_panel::section(app, ui, &shown, &sel) {
+        widgets::separator(ui);
+    }
+    if crate::panels::perspective_panel::section(app, ui, &shown, &sel) {
         widgets::separator(ui);
     }
     appearance(app, ui, &shown, &sel);
@@ -980,33 +1009,6 @@ fn arc_section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) ->
     row(ui, 32.0, |ui| {
         let e = field(app, ui, "arcInner", Icon::ArcRatio, tr("Arc ratio"), ratio, "%");
         app.field(&ids, "arcInner", e, |v| json!((v / 100.0).clamp(0.0, 0.99)));
-    });
-    ui.add_space(8.0);
-    true
-}
-
-/// The options of a selected Contour group (the settings it saved), changed live; plus Refresh (make the
-/// rings again from the shape inside) and Expand (keep the rings, drop the live settings). Returns
-/// whether it showed.
-fn contour_section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) -> bool {
-    let [id] = sel else { return false };
-    let Some(text) = doc.node(*id).and_then(|n| n.plugin_data.get(figcraft_engine::cmd::contour::DATA_KEY)) else { return false };
-    let mut options = crate::dialogs::ContourOptions::from_json(text);
-    widgets::section_header(ui, tr("Contour"), &[], false);
-    let t = Tokens::get(ui.ctx());
-    if crate::dialogs::contour_controls(ui, &t, &mut options) {
-        let mut params = options.params();
-        params["ids"] = json!([id]);
-        app.run("vector.contourUpdate", params);
-    }
-    ui.add_space(4.0);
-    row(ui, 32.0, |ui| {
-        if widgets::button(ui, tr("Refresh"), false, true).clicked() {
-            app.run("vector.contourUpdate", json!({"ids": [id]}));
-        }
-        if widgets::button(ui, tr("Expand"), false, true).clicked() {
-            app.run("vector.contourExpand", json!({"ids": [id]}));
-        }
     });
     ui.add_space(8.0);
     true

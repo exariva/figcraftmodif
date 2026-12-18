@@ -289,6 +289,7 @@ fn black_to_white(kind: GradientKind, from: (f64, f64), to: (f64, f64), width: (
         from,
         to,
         width,
+        ..Gradient::default_for(GradientKind::Linear, Color::BLACK)
     })
 }
 
@@ -386,6 +387,7 @@ fn adding_a_stop_takes_the_colour_there_so_the_gradient_looks_the_same() {
         to: (1.0, 0.5),
         width: (0.0, 1.0),
         kind: GradientKind::Linear,
+        ..Gradient::default_for(GradientKind::Linear, Color::BLACK)
     };
     let mut more = g.clone();
     more.stops.push(ColorStop { position: 0.3, color: g.sample(0.3) });

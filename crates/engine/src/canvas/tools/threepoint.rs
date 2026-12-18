@@ -1,8 +1,10 @@
 //! The 3-point rectangle and ellipse tools. The first two points make the base: press, drag and
 //! let go, or click, then click. The third point, a click, says how far the shape reaches across
-//! it; the shape is made there. Ctrl at the third point makes the ellipse a circle on the base.
+//! it; the shape is made there. Shift or Ctrl at the third point makes the rectangle a square on the
+//! base and the ellipse a circle on it.
 //! Escape or another tool drops the draft. The maths is `figcraft_geom::three_point`.
 
+use figcraft_geom::square_reach::square_third;
 use figcraft_geom::three_point::{ThreePointShape, three_point_box};
 
 use super::{Affine, Gesture, Node, NodeId, NodeKind, Point, PointerEvent, Result, Session, ToolId, frame_at};
@@ -21,9 +23,15 @@ impl Session {
         if self.tool.tool == ToolId::ThreePointEllipse { ThreePointShape::Ellipse } else { ThreePointShape::Rectangle }
     }
 
-    /// `p` on the pixel grid when the view snaps to pixels.
+    /// `p` as the pointer event gives it: `snap_draw` has already snapped it (objects, pixel grid).
     fn three_point_snap(&self, p: Point) -> Point {
-        if self.ds().map(|d| d.view.snap_pixel).unwrap_or(true) { Point::new(p.x.round(), p.y.round()) } else { p }
+        p
+    }
+
+    /// The third point as the keys held say: with Shift or Ctrl a rectangle's reaches as far as its
+    /// base is long (a square). (An ellipse's Shift or Ctrl makes a circle in `three_point_box`.)
+    fn three_point_squared(&self, a: Point, b: Point, p: Point, ev: &PointerEvent) -> Point {
+        if self.tool.tool == ToolId::ThreePointRectangle && (ev.shift || ev.ctrl || ev.cmd) { square_third(a, b, p) } else { p }
     }
 
     /// A press: the first, the second (when the first was a click) or the third point.
@@ -42,7 +50,10 @@ impl Session {
                     self.tool.three_point = Some(ThreePointDraft { a, b: Some(p), parent });
                 }
             }
-            Some(draft) => self.three_point_finish(&draft, p, ev.ctrl || ev.cmd)?,
+            Some(draft) => {
+                let c = draft.b.map_or(p, |b| self.three_point_squared(draft.a, b, p, ev));
+                self.three_point_finish(&draft, c, ev.shift || ev.ctrl || ev.cmd)?;
+            }
         }
         self.three_point_follow(ev);
         Ok(())
@@ -68,10 +79,12 @@ impl Session {
         let p = self.three_point_snap(ev.p());
         let (points, closed): (Vec<Point>, bool) = match d.b {
             None => (vec![d.a, p], false),
-            Some(b) => match three_point_box(self.three_point_shape(), d.a, b, p, ev.ctrl || ev.cmd) {
-                Some(shape) => (shape.outline(self.three_point_shape()), true),
-                None => (vec![d.a, b], false),
-            },
+            Some(b) => {
+                match three_point_box(self.three_point_shape(), d.a, b, self.three_point_squared(d.a, b, p, ev), ev.shift || ev.ctrl || ev.cmd) {
+                    Some(shape) => (shape.outline(self.three_point_shape()), true),
+                    None => (vec![d.a, b], false),
+                }
+            }
         };
         self.tool.overlay.outline = points.iter().map(|q| [q.x, q.y]).collect();
         self.tool.overlay.outline_closed = closed;

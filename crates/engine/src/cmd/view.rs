@@ -809,8 +809,42 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("tool.star", "Star", "{}", false, |s, _| tool(s, ToolId::Star)),
         spec!("tool.threePointRectangle", "3-point rectangle", "{}", false, |s, _| tool(s, ToolId::ThreePointRectangle)),
         spec!("tool.threePointEllipse", "3-point ellipse", "{}", false, |s, _| tool(s, ToolId::ThreePointEllipse)),
+        spec!("tool.circle", "Circle", "{}", false, |s, _| tool(s, ToolId::Circle)),
+        spec!("tool.threePointArc", "3-point arc", "{}", false, |s, _| tool(s, ToolId::ThreePointArc)),
+        spec!("tool.spiral", "Spiral", "{}", false, |s, _| tool(s, ToolId::Spiral)),
         spec!("tool.pen", "Pen", "{}", false, |s, _| tool(s, ToolId::Pen)),
         spec!("tool.bspline", "B-Spline", "{}", false, |s, _| tool(s, ToolId::Bspline)),
+        spec!("tool.trimCrossings", "Virtual segment delete", "{}", false, |s, _| tool(s, ToolId::TrimCrossings)),
+        spec!("tool.trimJoin", "Trim and join", "{}", false, |s, _| tool(s, ToolId::TrimJoin)),
+        spec!("tool.extendPath", "Extend path", "{}", false, |s, _| tool(s, ToolId::ExtendPath)),
+        spec!("tool.blockShadow", "Block shadow", "{}", false, |s, _| tool(s, ToolId::BlockShadow)),
+        spec!("tool.perspective", "Perspective", "{}", false, |s, _| tool(s, ToolId::Perspective)),
+        spec!("tool.slideAnchor", "Slide anchor along path", "{}", false, |s, _| tool(s, ToolId::SlideAnchor)),
+        spec!("tool.polyline", "Polyline", "{}", false, |s, _| tool(s, ToolId::Polyline)),
+        spec!("tool.smear", "Smear", "{}", false, |s, _| tool(s, ToolId::Smear)),
+        spec!("tool.smudge", "Smudge", "{}", false, |s, _| tool(s, ToolId::Smudge)),
+        spec!("tool.smooth", "Smooth", "{}", false, |s, _| tool(s, ToolId::Smooth)),
+        spec!("tool.twirl", "Twirl", "{}", false, |s, _| tool(s, ToolId::Twirl)),
+        spec!("tool.attract", "Attract / Repel", "{}", false, |s, _| tool(s, ToolId::Attract)),
+        spec!("tool.roughen", "Roughen", "{}", false, |s, _| tool(s, ToolId::Roughen)),
+        spec!("tool.brush", "Brush tool settings", "{size?, strength?, amount?, spacing?, edge?}", false, |s, p| {
+            s.set_brush(
+                p.get("size").and_then(Value::as_f64),
+                p.get("strength").and_then(Value::as_f64),
+                p.get("amount").and_then(Value::as_f64),
+                p.get("spacing").and_then(Value::as_f64),
+                p.get("edge").and_then(Value::as_str),
+            );
+            let edge = s.tool.brush_edge_labels().get(s.tool.brush_edge_index()).copied().unwrap_or("Jagged").to_lowercase();
+            Ok(json!({
+                "size": s.tool.brush_size(),
+                "strength": s.tool.brush_strength(),
+                "amount": s.tool.brush_amount(),
+                "spacing": s.tool.brush_spacing(),
+                "edge": edge,
+            }))
+        }),
+        spec!("tool.curvature", "Curvature tool", "{}", false, |s, _| tool(s, ToolId::Curvature)),
         spec!("tool.pencil", "Pencil", "{}", false, |s, _| tool(s, ToolId::Pencil)),
         spec!("tool.text", "Text", "{}", false, |s, _| tool(s, ToolId::Text)),
         spec!("tool.textOnPath", "Text on a path", "{}  a click on a shape's or vector's path puts new text on it", false, |s, _| {
@@ -821,6 +855,8 @@ pub fn specs() -> Vec<CommandSpec> {
         // tool, a press on a layer selects it and asks (the engine never writes the note).
         spec!("tool.annotation", "Annotation", "{id?|ids?}", false, annotation),
         spec!("tool.shapeBuilder", "Shape builder", "{}", false, |s, _| tool(s, ToolId::ShapeBuilder)),
+        spec!("tool.gradient", "Gradient", "{}", false, |s, _| tool(s, ToolId::Gradient)),
+        spec!("tool.transparency", "Transparency", "{}", false, |s, _| tool(s, ToolId::Transparency)),
         // `apply: false` is for the UI colour picker: the eyedropper only samples (into
         // `ToolState::picked`) and the picker writes the colour to the paint it edits.
         spec!("edit.pickColor", "Pick color", "{apply?}", false, |s, p| {

@@ -31,11 +31,7 @@ fn signed(seed: u32, i: u64) -> f64 {
 }
 
 fn clean(v: f64, max: f64) -> f64 {
-    if v.is_finite() {
-        v.clamp(0.0, max)
-    } else {
-        0.0
-    }
+    if v.is_finite() { v.clamp(0.0, max) } else { 0.0 }
 }
 
 /// The subpaths of `path` flattened to points, each with whether it is
@@ -93,13 +89,7 @@ fn smooth_through(path: &mut BezPath, pts: &[Point], closed: bool) {
     if n < 2 {
         return;
     }
-    let at = |i: isize| -> Point {
-        if closed {
-            pts[i.rem_euclid(n as isize) as usize]
-        } else {
-            pts[i.clamp(0, n as isize - 1) as usize]
-        }
-    };
+    let at = |i: isize| -> Point { if closed { pts[i.rem_euclid(n as isize) as usize] } else { pts[i.clamp(0, n as isize - 1) as usize] } };
     path.move_to(pts[0]);
     let segs = if closed { n } else { n - 1 };
     for i in 0..segs as isize {
@@ -190,11 +180,7 @@ pub fn jitter_nodes(path: &BezPath, across: f64, down: f64, handles: bool, seed:
             }
             PathEl::CurveTo(c1, c2, p) => {
                 let d = if p == start_pt { start } else { shift() };
-                let (o1, o2) = if handles {
-                    (shift(), shift())
-                } else {
-                    (Vec2::ZERO, Vec2::ZERO)
-                };
+                let (o1, o2) = if handles { (shift(), shift()) } else { (Vec2::ZERO, Vec2::ZERO) };
                 out.curve_to(c1 + last + o1, c2 + d + o2, p + d);
                 last = d;
             }
@@ -207,11 +193,7 @@ pub fn jitter_nodes(path: &BezPath, across: f64, down: f64, handles: bool, seed:
 /// The insides of `area` (even-odd) along the horizontal line at `y`:
 /// the x of each pair of crossings.
 fn spans_at(edges: &[(Point, Point)], y: f64) -> Vec<(f64, f64)> {
-    let mut xs: Vec<f64> = edges
-        .iter()
-        .filter(|(a, b)| (a.y <= y) != (b.y <= y))
-        .map(|(a, b)| a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y))
-        .collect();
+    let mut xs: Vec<f64> = edges.iter().filter(|(a, b)| (a.y <= y) != (b.y <= y)).map(|(a, b)| a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)).collect();
     xs.sort_by(f64::total_cmp);
     xs.chunks_exact(2).map(|c| (c[0], c[1])).collect()
 }
@@ -257,10 +239,7 @@ pub fn scribble(area: &BezPath, angle: f64, spacing: f64, loose: f64, seed: u32)
                 k += 1;
                 signed(seed, k) * loose
             };
-            let (a, z) = (
-                Point::new(x0 - wob(), y + wob() * 0.3),
-                Point::new(x1 + wob(), y + wob() * 0.3),
-            );
+            let (a, z) = (Point::new(x0 - wob(), y + wob() * 0.3), Point::new(x1 + wob(), y + wob() * 0.3));
             let (from, to) = if right { (a, z) } else { (z, a) };
             if open {
                 out.line_to(back * from);
@@ -305,14 +284,7 @@ impl ScribbleMore {
 /// the turn into it, starting where the one before ends, so the pieces
 /// drawn one after the other make one line. A plain `more` gives one
 /// piece, the same line as [`scribble`].
-pub fn scribble_pieces(
-    area: &BezPath,
-    angle: f64,
-    spacing: f64,
-    loose: f64,
-    seed: u32,
-    more: ScribbleMore,
-) -> Vec<(BezPath, f64)> {
+pub fn scribble_pieces(area: &BezPath, angle: f64, spacing: f64, loose: f64, seed: u32, more: ScribbleMore) -> Vec<(BezPath, f64)> {
     if more.is_plain() {
         return vec![(scribble(area, angle, spacing, loose, seed), 1.0)];
     }
@@ -321,11 +293,7 @@ pub fn scribble_pieces(
     let curvy = clean(more.curvy, 1.0);
     let svar = clean(more.spacing_var, 1.0);
     let wvar = clean(more.width_var, 1.0);
-    let overlap = if more.overlap.is_finite() {
-        more.overlap.clamp(-ROUGH_MAX, ROUGH_MAX)
-    } else {
-        0.0
-    };
+    let overlap = if more.overlap.is_finite() { more.overlap.clamp(-ROUGH_MAX, ROUGH_MAX) } else { 0.0 };
     let b = area.bounding_box();
     let spacing = if spacing.is_finite() { spacing } else { 2.0 };
     let spacing = spacing.max(b.width().max(b.height()) / 20_000.0).max(0.05);
@@ -368,10 +336,7 @@ pub fn scribble_pieces(
                 k += 1;
                 signed(seed, k) * loose
             };
-            let (a, z) = (
-                Point::new(x0 - overlap - wob(), y + wob() * 0.3),
-                Point::new(x1 + overlap + wob(), y + wob() * 0.3),
-            );
+            let (a, z) = (Point::new(x0 - overlap - wob(), y + wob() * 0.3), Point::new(x1 + overlap + wob(), y + wob() * 0.3));
             if z.x <= a.x {
                 last = None;
                 continue;
@@ -395,17 +360,9 @@ pub fn scribble_pieces(
                 None => piece.move_to(back * from),
             }
             piece.line_to(back * to);
-            let w = if wvar > 0.0 {
-                (1.0 + wvar * signed(seed, WIDTH + out.len() as u64)).clamp(0.15, 2.0)
-            } else {
-                1.0
-            };
+            let w = if wvar > 0.0 { (1.0 + wvar * signed(seed, WIDTH + out.len() as u64)).clamp(0.15, 2.0) } else { 1.0 };
             out.push((piece, w));
-            last = if spans.len() == 1 {
-                Some((to, dir))
-            } else {
-                None
-            };
+            last = if spans.len() == 1 { Some((to, dir)) } else { None };
         }
         right = !right;
         row += 1;
@@ -418,9 +375,7 @@ pub fn scribble_pieces(
         for (piece, _) in &out {
             for (i, el) in piece.elements().iter().enumerate() {
                 match el {
-                    PathEl::MoveTo(q)
-                        if i == 0
-                            && one.elements().last().and_then(|e| e.end_point()) == Some(*q) => {}
+                    PathEl::MoveTo(q) if i == 0 && one.elements().last().and_then(|e| e.end_point()) == Some(*q) => {}
                     e => one.push(*e),
                 }
             }
@@ -448,11 +403,7 @@ impl FrameForm {
 /// below zero, never past nothing), with corners of `radius` px when
 /// rounded.
 pub fn shape_frame(b: Rect, form: FrameForm, pad: f64, radius: f64) -> BezPath {
-    let pad = if pad.is_finite() {
-        pad.clamp(-ROUGH_MAX, ROUGH_MAX)
-    } else {
-        0.0
-    };
+    let pad = if pad.is_finite() { pad.clamp(-ROUGH_MAX, ROUGH_MAX) } else { 0.0 };
     let pad = pad.max(-b.width().min(b.height()) / 2.0);
     let r = b.inflate(pad, pad);
     match form {
@@ -499,19 +450,13 @@ mod tests {
     fn roughen_bumps_the_outline_within_its_size() {
         let r = roughen(&square(), 1.0, 5, false, 7);
         let b = r.bounding_box();
-        assert!(
-            b.x0 >= -1.0 && b.x1 <= 21.0 && b.y0 >= -1.0 && b.y1 <= 21.0,
-            "{b:?}"
-        );
+        assert!(b.x0 >= -1.0 && b.x1 <= 21.0 && b.y0 >= -1.0 && b.y1 <= 21.0, "{b:?}");
         assert!(r.elements().len() > 30, "{}", r.elements().len());
         assert_eq!(r, roughen(&square(), 1.0, 5, false, 7));
         assert_ne!(r, roughen(&square(), 1.0, 5, false, 8));
         assert_eq!(roughen(&square(), 0.0, 5, true, 7), square());
         let smooth = roughen(&square(), 1.0, 5, true, 7);
-        assert!(smooth
-            .elements()
-            .iter()
-            .any(|e| matches!(e, PathEl::CurveTo(..))));
+        assert!(smooth.elements().iter().any(|e| matches!(e, PathEl::CurveTo(..))));
     }
 
     /// Jitter Nodes moves each node at most as far as it is told, the
@@ -534,17 +479,9 @@ mod tests {
     #[test]
     fn scribble_zigzags_through_the_area() {
         let s = scribble(&square(), 0.0, 2.0, 0.0, 1);
-        let moves = s
-            .elements()
-            .iter()
-            .filter(|e| matches!(e, PathEl::MoveTo(_)))
-            .count();
+        let moves = s.elements().iter().filter(|e| matches!(e, PathEl::MoveTo(_))).count();
         assert_eq!(moves, 1);
-        let lines = s
-            .elements()
-            .iter()
-            .filter(|e| matches!(e, PathEl::LineTo(_)))
-            .count();
+        let lines = s.elements().iter().filter(|e| matches!(e, PathEl::LineTo(_))).count();
         assert_eq!(lines, 19, "10 strokes and 9 turns");
         let b = s.bounding_box();
         assert!(b.x0 >= -1e-6 && b.x1 <= 20.0 + 1e-6, "{b:?}");
@@ -552,13 +489,7 @@ mod tests {
         let mut ring = Rect::new(0.0, 0.0, 30.0, 30.0).to_path(0.01);
         ring.extend(Rect::new(10.0, 10.0, 20.0, 20.0).to_path(0.01));
         let r = scribble(&ring, 0.0, 2.0, 0.0, 1);
-        assert!(
-            r.elements()
-                .iter()
-                .filter(|e| matches!(e, PathEl::MoveTo(_)))
-                .count()
-                > 2
-        );
+        assert!(r.elements().iter().filter(|e| matches!(e, PathEl::MoveTo(_))).count() > 2);
     }
 
     /// The scribble's extras: round turns are curves, the overlap runs
@@ -571,44 +502,18 @@ mod tests {
         let none = scribble_pieces(&square(), 0.0, 2.0, 0.0, 1, ScribbleMore::default());
         assert_eq!(none, vec![(plain.clone(), 1.0)]);
         let more = |m: ScribbleMore| scribble_pieces(&square(), 0.0, 2.0, 0.0, 1, m);
-        let round = more(ScribbleMore {
-            curvy: 0.5,
-            ..Default::default()
-        });
+        let round = more(ScribbleMore { curvy: 0.5, ..Default::default() });
         assert_eq!(round.len(), 1);
-        let curves = round[0]
-            .0
-            .elements()
-            .iter()
-            .filter(|e| matches!(e, PathEl::CurveTo(..)))
-            .count();
+        let curves = round[0].0.elements().iter().filter(|e| matches!(e, PathEl::CurveTo(..))).count();
         assert_eq!(curves, 9, "each of the 9 turns round");
-        assert!(
-            round[0].0.bounding_box().x1 > 20.0,
-            "the loops bulge past the edge"
-        );
-        let past = more(ScribbleMore {
-            overlap: 1.0,
-            ..Default::default()
-        });
+        assert!(round[0].0.bounding_box().x1 > 20.0, "the loops bulge past the edge");
+        let past = more(ScribbleMore { overlap: 1.0, ..Default::default() });
         let b = past[0].0.bounding_box();
-        assert!(
-            (b.x0 + 1.0).abs() < 1e-6 && (b.x1 - 21.0).abs() < 1e-6,
-            "{b:?}"
-        );
-        let short = more(ScribbleMore {
-            overlap: -1.0,
-            ..Default::default()
-        });
+        assert!((b.x0 + 1.0).abs() < 1e-6 && (b.x1 - 21.0).abs() < 1e-6, "{b:?}");
+        let short = more(ScribbleMore { overlap: -1.0, ..Default::default() });
         let b = short[0].0.bounding_box();
-        assert!(
-            (b.x0 - 1.0).abs() < 1e-6 && (b.x1 - 19.0).abs() < 1e-6,
-            "{b:?}"
-        );
-        let widths = more(ScribbleMore {
-            width_var: 0.8,
-            ..Default::default()
-        });
+        assert!((b.x0 - 1.0).abs() < 1e-6 && (b.x1 - 19.0).abs() < 1e-6, "{b:?}");
+        let widths = more(ScribbleMore { width_var: 0.8, ..Default::default() });
         assert_eq!(widths.len(), 10, "a piece a stroke");
         assert!(widths.iter().all(|(_, w)| (0.15..=2.0).contains(w)));
         assert!(widths.iter().any(|(_, w)| (w - 1.0).abs() > 0.05));
@@ -621,10 +526,7 @@ mod tests {
             };
             assert_eq!(end, start);
         }
-        let spaced = more(ScribbleMore {
-            spacing_var: 1.0,
-            ..Default::default()
-        });
+        let spaced = more(ScribbleMore { spacing_var: 1.0, ..Default::default() });
         assert_ne!(spaced[0].0, plain);
         let sb = spaced[0].0.bounding_box();
         assert!(sb.y0 >= -1e-6 && sb.y1 <= 20.0 + 1e-6, "{sb:?}");
@@ -636,18 +538,11 @@ mod tests {
     fn frame_and_trim_marks() {
         let b = Rect::new(0.0, 0.0, 10.0, 20.0);
         let f = shape_frame(b, FrameForm::Ellipse, 2.0, 0.0).bounding_box();
-        assert!(
-            (f.x0 + 2.0).abs() < 1e-6 && (f.y1 - 22.0).abs() < 1e-6,
-            "{f:?}"
-        );
+        assert!((f.x0 + 2.0).abs() < 1e-6 && (f.y1 - 22.0).abs() < 1e-6, "{f:?}");
         let r = shape_frame(b, FrameForm::Rectangle, -100.0, 0.0).bounding_box();
         assert!(r.width() >= 0.0);
         let m = trim_marks(b, 5.0, 1.0);
-        let lines = m
-            .elements()
-            .iter()
-            .filter(|e| matches!(e, PathEl::LineTo(_)))
-            .count();
+        let lines = m.elements().iter().filter(|e| matches!(e, PathEl::LineTo(_))).count();
         assert_eq!(lines, 8);
         let mb = m.bounding_box();
         assert!((mb.x0 + 6.0).abs() < 1e-9 && (mb.y1 - 26.0).abs() < 1e-9);

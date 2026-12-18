@@ -256,6 +256,7 @@ fn gradients_render() {
             from: (0.0, 0.5),
             to: (1.0, 0.5),
             width: (0.0, 1.0),
+            ..Gradient::default_for(GradientKind::Linear, Color::BLACK)
         };
         let g = if kind == GradientKind::Linear { g } else { Gradient { from: (0.5, 0.5), to: (1.0, 0.5), width: (0.5, 1.0), ..g } };
         d.get_mut(r).unwrap().fills = vec![Paint::gradient(g)];
@@ -406,6 +407,7 @@ fn luminance_and_vector_masks() {
         from: (0.0, 0.5),
         to: (1.0, 0.5),
         width: (0.0, 1.0),
+        ..figcraft_color::Gradient::default_for(figcraft_color::GradientKind::Linear, Color::BLACK)
     };
     d.get_mut(m).unwrap().fills = vec![Paint::gradient(grad)];
     d.get_mut(m).unwrap().is_mask = true;

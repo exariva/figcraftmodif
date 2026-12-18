@@ -13,6 +13,8 @@ mod hsx;
 mod icc;
 mod lch;
 mod named;
+pub mod palette;
+pub mod palette_io;
 mod profile;
 pub use blend::BlendMode;
 pub use hsx::*;
@@ -351,6 +353,57 @@ pub enum GradientKind {
     Radial,
     Angular,
     Diamond,
+    Freeform,
+}
+
+/// Easing curve applied between neighbouring gradient stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GradientEasing {
+    #[default]
+    Linear,
+    Smoothstep,
+    Smootherstep,
+    EaseInOut,
+}
+
+impl GradientEasing {
+    pub fn is_linear(&self) -> bool {
+        *self == Self::Linear
+    }
+
+    /// Evaluate the easing curve at `t` in `0..=1`.
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            Self::Linear => t,
+            Self::Smoothstep => t * t * (3.0 - 2.0 * t),
+            Self::Smootherstep => t * t * t * (t * (t * 6.0 - 15.0) + 10.0),
+            Self::EaseInOut => {
+                if t < 0.5 {
+                    4.0 * t * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
+        }
+    }
+}
+
+/// How a gradient behaves outside 0..=1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum SpreadMode {
+    #[default]
+    Pad,
+    Repeat,
+    Reflect,
+}
+
+impl SpreadMode {
+    pub fn is_pad(&self) -> bool {
+        *self == Self::Pad
+    }
 }
 
 /// A gradient paint. The three handles are in the node's unit box (0..1 on both axes): `from`
@@ -363,6 +416,13 @@ pub struct Gradient {
     pub from: (f64, f64),
     pub to: (f64, f64),
     pub width: (f64, f64),
+    #[serde(default, skip_serializing_if = "SpreadMode::is_pad")]
+    pub spread: SpreadMode,
+    #[serde(default, skip_serializing_if = "GradientEasing::is_linear")]
+    pub easing: GradientEasing,
+    /// 2D unit-box positions for `GradientKind::Freeform` stops.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<(f64, f64)>,
 }
 
 impl Gradient {
@@ -380,6 +440,9 @@ impl Gradient {
             from,
             to,
             width,
+            spread: SpreadMode::Pad,
+            easing: GradientEasing::Linear,
+            points: if kind == GradientKind::Freeform { vec![(0.25, 0.25), (0.75, 0.75)] } else { Vec::new() },
         }
     }
 
@@ -390,6 +453,35 @@ impl Gradient {
         let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
         let (dx, dy) = ((self.to.0 - self.from.0) * w, (self.to.1 - self.from.1) * h);
         self.width = (self.from.0 - dy / w, self.from.1 + dx / h);
+    }
+
+    /// Turn the gradient a quarter turn about its start in a `w`×`h` box. The turn is made on the
+    /// screen, not in fractions of the box, so a circle or a square stays one in a box that is not
+    /// square.
+    pub fn rotate_quarter(&mut self, w: f64, h: f64) {
+        let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+        let (fx, fy) = self.from;
+        let turn = |(px, py): (f64, f64)| {
+            let (dx, dy) = ((px - fx) * w, (py - fy) * h);
+            (fx - dy / w, fy + dx / h)
+        };
+        self.to = turn(self.to);
+        self.width = turn(self.width);
+    }
+
+    /// Ensure `points` matches `stops.len()` for 2D `GradientKind::Freeform` gradients.
+    pub fn ensure_freeform_points(&mut self) {
+        if self.points.len() < self.stops.len() {
+            for i in self.points.len()..self.stops.len() {
+                let t = f64::from(self.stops[i].position);
+                let x = (self.from.0 + (self.to.0 - self.from.0) * t).clamp(0.0, 1.0);
+                let y = (self.from.1 + (self.to.1 - self.from.1) * t).clamp(0.0, 1.0);
+                self.points.push((x, y));
+            }
+        }
+        if self.points.len() > self.stops.len() {
+            self.points.truncate(self.stops.len());
+        }
     }
 
     /// Stops sorted by position with NaNs removed; at least one stop.
@@ -405,6 +497,59 @@ impl Gradient {
             s.push(ColorStop { position: 0.0, color: Color::BLACK });
         }
         s
+    }
+
+    /// Stops expanded with [`Self::easing`] applied between neighbours. Returns [`Self::sorted_stops`]
+    /// unchanged when easing is `Linear`.
+    pub fn expanded_stops(&self) -> Vec<ColorStop> {
+        let sorted = self.sorted_stops();
+        if self.easing == GradientEasing::Linear || sorted.len() < 2 {
+            return sorted;
+        }
+        const SUB: usize = 16;
+        let mut out = Vec::with_capacity((sorted.len() - 1) * SUB + 1);
+        for w in sorted.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let span = b.position - a.position;
+            for k in 0..SUB {
+                let u = k as f32 / SUB as f32;
+                let eu = self.easing.apply(u);
+                out.push(ColorStop { position: a.position + span * u, color: a.color.lerp(b.color, eu) });
+            }
+        }
+        if let Some(&last) = sorted.last() {
+            out.push(last);
+        }
+        out
+    }
+
+    /// Index of the colour stop at the start (`last` false) or the end (`last` true) of the line,
+    /// by position. The list is not sorted: a stop added later comes last in it wherever it sits.
+    pub fn end_stop_index(&self, last: bool) -> Option<usize> {
+        let stops = self.stops.iter().enumerate();
+        if last {
+            stops.max_by(|a, b| a.1.position.total_cmp(&b.1.position)).map(|(i, _)| i)
+        } else {
+            stops.min_by(|a, b| a.1.position.total_cmp(&b.1.position)).map(|(i, _)| i)
+        }
+    }
+
+    /// Makes a plain two-stop transparency mask (one stop opaque, the other clear) clear at the
+    /// centre and opaque at the edge for the round kinds, and opaque at the start and clear at the
+    /// end for linear, as a mask changes kind. A mask with other stops is left as it is.
+    pub fn orient_plain_mask(&mut self) {
+        let round = matches!(self.kind, GradientKind::Radial | GradientKind::Angular | GradientKind::Diamond);
+        if !round && self.kind != GradientKind::Linear {
+            return;
+        }
+        let [a, b] = self.stops.as_mut_slice() else { return };
+        let plain = (a.color.a >= 0.999 && b.color.a <= 0.001) || (a.color.a <= 0.001 && b.color.a >= 0.999);
+        if !plain {
+            return;
+        }
+        let (lo, hi) = if a.position <= b.position { (a, b) } else { (b, a) };
+        lo.color.a = if round { 0.0 } else { 1.0 };
+        hi.color.a = if round { 1.0 } else { 0.0 };
     }
 
     /// The colour at `t` (0..1) along the gradient. Sorts the stops on every call: to sample one
@@ -760,6 +905,7 @@ impl Paint {
                 GradientKind::Radial => "Radial".into(),
                 GradientKind::Angular => "Angular".into(),
                 GradientKind::Diamond => "Diamond".into(),
+                GradientKind::Freeform => "Freeform".into(),
             },
             PaintKind::Image(_) => "Image".into(),
             PaintKind::Pattern(_) => "Pattern".into(),

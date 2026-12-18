@@ -1257,6 +1257,24 @@ pub fn flip_rect(rtl: bool, within: Rect, r: Rect) -> Rect {
     if rtl { Rect::from_x_y_ranges(flip_x(true, within, r.max.x)..=flip_x(true, within, r.min.x), r.y_range()) } else { r }
 }
 
+fn quiet_title_id() -> Id {
+    Id::unique("figcraft.quiet_title")
+}
+
+/// While set, a section header with this title leaves its title out (the panel's bar shows it).
+pub fn set_quiet_title(ctx: &egui::Context, title: Option<&str>) {
+    ctx.data_mut(|d| match title {
+        Some(t) => {
+            d.insert_temp(quiet_title_id(), t.to_string());
+        }
+        None => d.remove::<String>(quiet_title_id()),
+    });
+}
+
+fn quiet_title(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<String>(quiet_title_id()))
+}
+
 /// A section header ("Fill", "Stroke"…) with optional right-side icon buttons; returns which
 /// button was clicked. `dim` greys the title (empty sections).
 pub fn section_header(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], dim: bool) -> Option<usize> {
@@ -1268,7 +1286,10 @@ pub fn section_header_resp(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], d
     let t = Tokens::get(ui.ctx());
     let rtl = rtl(ui);
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
+    // A title the group bar above already shows is left out (`set_quiet_title`); an empty header
+    // with no buttons then takes almost no room.
+    let quiet = !dim && quiet_title(ui.ctx()).is_some_and(|q| q == title);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, if quiet && buttons.is_empty() { 6.0 } else { 40.0 }), Sense::click());
     // Only an empty section's header acts as its `+` button; elsewhere it is a right-click target
     // alone, so it keeps the normal cursor.
     if resp.hovered() && !dim {
@@ -1277,7 +1298,7 @@ pub fn section_header_resp(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], d
     ui.painter().text(
         pos2(flip_x(rtl, rect, rect.min.x + PAD), rect.center().y),
         if rtl { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER },
-        title,
+        if quiet { "" } else { title },
         semibold(11.0),
         if dim { t.text_secondary } else { t.text },
     );

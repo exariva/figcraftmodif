@@ -464,5 +464,6 @@ fn css_gradient(g: &figcraft_color::Gradient, w: f64, h: f64, opacity: f32) -> S
             format!("radial-gradient({} {} {at}, {stops})", rel(rx, w), rel(ry, h))
         }
         figcraft_color::GradientKind::Angular => format!("conic-gradient(from {}deg {at}, {stops})", num(angle)),
+        figcraft_color::GradientKind::Freeform => format!("radial-gradient(circle at {at}, {stops})"),
     }
 }

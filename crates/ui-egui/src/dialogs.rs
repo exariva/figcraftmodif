@@ -28,7 +28,7 @@ use color_profile::color_profile_dialog;
 use export::export_dialog;
 pub(crate) use export::{fig_exported, file_saved};
 use menu_input::menu_input_dialog;
-pub use menu_input::{ContourOptions, MenuInput, contour_controls};
+pub use menu_input::{ContourOptions, MenuInput, PerspectiveOptions};
 pub mod branch_ui;
 pub mod credits;
 pub mod import_report;

@@ -836,6 +836,7 @@ pub(crate) fn outline_cast(doc: &Document, n: &Node, lod: bool) -> Option<Vec<sh
 
 fn needs_layer(n: &Node) -> bool {
     n.opacity < 0.999
+        || !n.transparency.is_empty()
         || !matches!(n.blend, BlendMode::Normal | BlendMode::PassThrough)
         || n.effects.iter().any(|e| e.visible)
         || n.isolates_children()
@@ -1141,6 +1142,20 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         }
         layer_effects(ctx, &mut layer, n, id, lxf);
     }
+    for tg in &n.transparency {
+        let p = figcraft_color::Paint::gradient(tg.clone());
+        if let Some(prep) = crate::paint::prepare(&p, n.width, n.height, ctx.scale, ctx.doc) {
+            // The mask fades the whole layer (a stroke or an effect reaches past the layer's box, and a fill
+            // over just the box would leave that opaque): the shader is moved into the layer's pixels and
+            // the whole pixmap is filled; the gradient's end stops carry on past the box.
+            let mut shader = prep.shader();
+            shader.transform(ts_transform(lxf));
+            let tp = tiny_skia::Paint { shader, blend_mode: tiny_skia::BlendMode::DestinationIn, ..Default::default() };
+            if let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, lw as f32, lh as f32) {
+                layer.fill_rect(r, &tp, Transform::identity(), None);
+            }
+        }
+    }
     if through {
         // A pass-through layer whose only effects are shadows isn't a group: once its shadows lie
         // under it, what it paints blends by its own modes with the backdrop, as without them
@@ -1166,7 +1181,7 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
 /// blur or glass) and with paints or layers inside in a blend mode of their own, which would
 /// otherwise blend only with the layer's other content.
 fn blends_through(doc: &Document, n: &Node, backdrop: bool) -> bool {
-    if n.blend != BlendMode::PassThrough || n.opacity < 0.999 || backdrop {
+    if n.blend != BlendMode::PassThrough || n.opacity < 0.999 || !n.transparency.is_empty() || backdrop {
         return false;
     }
     if !n.effects.iter().filter(|e| e.visible).all(|e| matches!(e.kind, EffectKind::DropShadow(_) | EffectKind::InnerShadow(_))) {
@@ -1280,7 +1295,7 @@ fn snapping_box(n: &Node) -> Option<Rect> {
     let boxed = matches!(n.kind, NodeKind::Rectangle | NodeKind::Frame) && n.corners.uniform() == Some(0.0);
     let filled = n.fills.iter().any(|p| p.visible && p.opacity > 0.0);
     let bare = !n.has_visible_stroke() && n.children.is_empty() && !n.effects.iter().any(|e| e.visible);
-    if !(boxed && filled && bare && n.visible && !n.is_mask && n.opacity > 0.0 && lod::axis_aligned(n.transform)) {
+    if !(boxed && filled && bare && n.visible && !n.is_mask && n.opacity > 0.0 && n.transparency.is_empty() && lod::axis_aligned(n.transform)) {
         return None;
     }
     let b = figcraft_geom::transform_rect_bbox(n.transform, n.local_rect());

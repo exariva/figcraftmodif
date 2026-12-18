@@ -2979,6 +2979,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "figcraft-curvature"
+version = "0.20.0"
+dependencies = [
+ "figcraft-geom",
+]
+
+[[package]]
 name = "figcraft-doc"
 version = "0.20.0"
 dependencies = [
@@ -3006,6 +3013,7 @@ dependencies = [
  "deunicode",
  "figcraft-collab",
  "figcraft-color",
+ "figcraft-curvature",
  "figcraft-doc",
  "figcraft-format",
  "figcraft-geom",

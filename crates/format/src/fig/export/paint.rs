@@ -24,7 +24,7 @@ impl<'d> Exporter<'d> {
                     GradientKind::Linear => "GRADIENT_LINEAR",
                     GradientKind::Radial => "GRADIENT_RADIAL",
                     GradientKind::Angular => "GRADIENT_ANGULAR",
-                    GradientKind::Diamond => "GRADIENT_DIAMOND",
+                    GradientKind::Diamond | GradientKind::Freeform => "GRADIENT_DIAMOND",
                 };
                 // The handles in the unit box come from the inverse of the paint transform: it maps
                 // (0, ½) → start, (1, ½) → end, (0, 1) → width for linear gradients, and the centre

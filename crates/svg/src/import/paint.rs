@@ -91,7 +91,16 @@ fn spread(kind: GradientKind, frame: [Point; 3], stops: Vec<ColorStop>, method: 
         GradientKind::Linear => (o + u * lo, o + u * hi, o + u * lo + v),
         _ => (o, o + u * hi, o + v * hi),
     };
-    Some(Gradient { kind, stops: all, from: t.unit(o2), to: t.unit(a2), width: t.unit(b2) })
+    Some(Gradient {
+        kind,
+        stops: all,
+        from: t.unit(o2),
+        to: t.unit(a2),
+        width: t.unit(b2),
+        spread: Default::default(),
+        easing: Default::default(),
+        points: Default::default(),
+    })
 }
 
 /// The whole periods (`lo..hi`) a reflected or repeated gradient needs to cover the layer's box.

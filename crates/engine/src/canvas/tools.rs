@@ -19,17 +19,32 @@ use crate::shape_handles::{ShapeHandle, ShapeHint};
 use crate::snap::{Guide, Targets};
 use crate::{Result, Session, textedit};
 
-mod click;
-mod drag;
+mod brush;
 mod bspline;
+mod click;
+mod curvature;
+mod drag;
+mod polyline;
+pub(crate) use brush::{BrushSettings, BrushStroke};
+pub(crate) use bspline::BsplineDraft;
+pub(crate) use curvature::CurvatureDraft;
+pub(crate) use polyline::PolylineDraft;
 mod draw;
+mod extend_tool;
+mod gradient;
 mod handles;
 mod keys;
 mod pen;
+mod perspective_tool;
+mod point_tools;
 mod pointer;
+mod shadow_tool;
+mod slide_anchor;
+mod snap_draw;
 mod threepoint;
+mod trim;
+mod trim_join;
 
-pub(crate) use threepoint::ThreePointDraft;
 pub(crate) use handles::DRAG_SLOP_PX;
 #[cfg(test)]
 pub(crate) use handles::scale_factor;
@@ -40,6 +55,9 @@ pub use handles::{
 pub(crate) use handles::{SNAP_PX, UNMEASURED_SNAP_PX, handle_cursor, readable_text_fills, resized_box};
 #[cfg(test)]
 pub(crate) use pen::pressure_profile;
+pub(crate) use point_tools::PointDraft;
+pub(crate) use threepoint::ThreePointDraft;
+pub(crate) use trim_join::TjKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Default)]
 pub enum ToolId {
@@ -58,8 +76,25 @@ pub enum ToolId {
     Star,
     ThreePointRectangle,
     ThreePointEllipse,
+    Circle,
+    ThreePointArc,
+    Spiral,
     Pen,
     Bspline,
+    Polyline,
+    Smear,
+    Smudge,
+    Smooth,
+    Twirl,
+    Attract,
+    Roughen,
+    TrimCrossings,
+    TrimJoin,
+    ExtendPath,
+    BlockShadow,
+    Perspective,
+    SlideAnchor,
+    Curvature,
     Pencil,
     Text,
     TextOnPath,
@@ -67,6 +102,8 @@ pub enum ToolId {
     Annotation,
     Eyedropper,
     ShapeBuilder,
+    Gradient,
+    Transparency,
     // Board tools.
     Sticky,
     BoardShape,
@@ -81,7 +118,7 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 33] = [
+    pub const ALL: [ToolId; 52] = [
         ToolId::Move,
         ToolId::Scale,
         ToolId::Hand,
@@ -96,8 +133,25 @@ impl ToolId {
         ToolId::Star,
         ToolId::ThreePointRectangle,
         ToolId::ThreePointEllipse,
+        ToolId::Circle,
+        ToolId::ThreePointArc,
+        ToolId::Spiral,
         ToolId::Pen,
         ToolId::Bspline,
+        ToolId::Polyline,
+        ToolId::Smear,
+        ToolId::Smudge,
+        ToolId::Smooth,
+        ToolId::Twirl,
+        ToolId::Attract,
+        ToolId::Roughen,
+        ToolId::TrimCrossings,
+        ToolId::TrimJoin,
+        ToolId::ExtendPath,
+        ToolId::BlockShadow,
+        ToolId::Perspective,
+        ToolId::SlideAnchor,
+        ToolId::Curvature,
         ToolId::Pencil,
         ToolId::Text,
         ToolId::TextOnPath,
@@ -105,6 +159,8 @@ impl ToolId {
         ToolId::Annotation,
         ToolId::Eyedropper,
         ToolId::ShapeBuilder,
+        ToolId::Gradient,
+        ToolId::Transparency,
         ToolId::Sticky,
         ToolId::BoardShape,
         ToolId::Connector,
@@ -132,8 +188,25 @@ impl ToolId {
             ToolId::Star => "star",
             ToolId::ThreePointRectangle => "threePointRectangle",
             ToolId::ThreePointEllipse => "threePointEllipse",
+            ToolId::Circle => "circle",
+            ToolId::ThreePointArc => "threePointArc",
+            ToolId::Spiral => "spiral",
             ToolId::Pen => "pen",
             ToolId::Bspline => "bspline",
+            ToolId::Polyline => "polyline",
+            ToolId::Smear => "smear",
+            ToolId::Smudge => "smudge",
+            ToolId::Smooth => "smooth",
+            ToolId::Twirl => "twirl",
+            ToolId::Attract => "attract",
+            ToolId::Roughen => "roughen",
+            ToolId::TrimCrossings => "trimCrossings",
+            ToolId::TrimJoin => "trimJoin",
+            ToolId::ExtendPath => "extendPath",
+            ToolId::BlockShadow => "blockShadow",
+            ToolId::Perspective => "perspective",
+            ToolId::SlideAnchor => "slideAnchor",
+            ToolId::Curvature => "curvature",
             ToolId::Pencil => "pencil",
             ToolId::Text => "text",
             ToolId::TextOnPath => "textOnPath",
@@ -141,6 +214,8 @@ impl ToolId {
             ToolId::Annotation => "annotation",
             ToolId::Eyedropper => "eyedropper",
             ToolId::ShapeBuilder => "shapeBuilder",
+            ToolId::Gradient => "gradient",
+            ToolId::Transparency => "transparency",
             ToolId::Sticky => "sticky",
             ToolId::BoardShape => "shape",
             ToolId::Connector => "connector",
@@ -177,8 +252,25 @@ impl ToolId {
             ToolId::Star => "Star",
             ToolId::ThreePointRectangle => "3-point rectangle",
             ToolId::ThreePointEllipse => "3-point ellipse",
+            ToolId::Circle => "Circle",
+            ToolId::ThreePointArc => "3-point arc",
+            ToolId::Spiral => "Spiral",
             ToolId::Pen => "Pen",
             ToolId::Bspline => "B-Spline",
+            ToolId::Polyline => "Polyline",
+            ToolId::Smear => "Smear",
+            ToolId::Smudge => "Smudge",
+            ToolId::Smooth => "Smooth",
+            ToolId::Twirl => "Twirl",
+            ToolId::Attract => "Attract / Repel",
+            ToolId::Roughen => "Roughen",
+            ToolId::TrimCrossings => "Virtual segment delete",
+            ToolId::TrimJoin => "Trim and join",
+            ToolId::ExtendPath => "Extend path",
+            ToolId::BlockShadow => "Block shadow",
+            ToolId::Perspective => "Perspective",
+            ToolId::SlideAnchor => "Slide anchor along path",
+            ToolId::Curvature => "Curvature tool",
             ToolId::Pencil => "Pencil",
             ToolId::Text => "Text",
             ToolId::TextOnPath => "Text on a path",
@@ -186,6 +278,8 @@ impl ToolId {
             ToolId::Annotation => "Annotation",
             ToolId::Eyedropper => "Pick color",
             ToolId::ShapeBuilder => "Shape builder",
+            ToolId::Gradient => "Gradient",
+            ToolId::Transparency => "Transparency",
             ToolId::Sticky => "Sticky note",
             ToolId::BoardShape => "Shapes",
             ToolId::Connector => "Connector",
@@ -358,6 +452,9 @@ impl ToolId {
             ToolId::Hand => Cursor::Grab,
             ToolId::Pen => Cursor::Pen(PenCursor::New),
             ToolId::Bspline => Cursor::Pen(PenCursor::New),
+            ToolId::Polyline => Cursor::Pen(PenCursor::New),
+            ToolId::Smear | ToolId::Smudge | ToolId::Smooth | ToolId::Twirl | ToolId::Attract | ToolId::Roughen => Cursor::Ink,
+            ToolId::Curvature => Cursor::Pen(PenCursor::New),
             ToolId::Comment => Cursor::Comment,
             ToolId::Eyedropper => Cursor::Eyedropper,
             ToolId::Pencil | ToolId::Marker | ToolId::Highlighter | ToolId::Eraser => Cursor::Ink,
@@ -387,6 +484,8 @@ pub struct Overlay {
     pub cursor: Cursor,
     /// Pen tool: the in-progress path's anchor points and the rubber band to the pointer.
     pub pen: Vec<[f64; 2]>,
+    /// The Curvature tool's preview: the curve from its last point to the pointer, as a polyline.
+    pub ghost: Vec<[f64; 2]>,
     /// Pencil: the colour of the stroke in progress, for its preview (white over a dark page or
     /// frame); None outside a Pencil stroke.
     pub pen_color: Option<figcraft_color::Color>,
@@ -401,6 +500,8 @@ pub struct Overlay {
     /// (the base alone is an open line).
     pub outline: Vec<[f64; 2]>,
     pub outline_closed: bool,
+    /// The points placed so far by a point tool (Circle, 3-point arc, Spiral), drawn as dots.
+    pub markers: Vec<[f64; 2]>,
     /// Frame/section the pointer is drawing or dropping into (highlighted).
     pub drop_target: Option<NodeId>,
     /// Boards: the object a stamp would stick to, under the stamp tool's pointer or a stamp being
@@ -426,6 +527,8 @@ pub struct Overlay {
     /// Vector edit mode, Variable width tool: the width point, handle or path under the pointer.
     pub width_hover: Option<crate::vectoredit::WHit>,
     pub lasso: Vec<[f64; 2]>,
+    /// Virtual segment delete: the stretches a release would remove (page polylines), drawn in red.
+    pub trim: Vec<Vec<[f64; 2]>>,
     /// The eraser brush under the pointer (x, y, radius in page units).
     pub brush: Option<[f64; 3]>,
     pub face: Vec<Vec<[f64; 2]>>,
@@ -482,6 +585,59 @@ pub(crate) enum Gesture {
     /// The press that starts a 3-point rectangle or ellipse: dragging draws its base, and letting
     /// go sets the base's end (the draft itself is `ToolState::three_point`).
     ThreePoint,
+    /// The press that starts a point tool's shape (Circle, 3-point arc, Spiral): dragging shows the
+    /// shape on its first two points, and letting go sets the second (the draft itself is
+    /// `ToolState::point_draft`).
+    PointTool,
+    /// Dragging control point `index` of the B-Spline in progress.
+    BsplineDrag {
+        index: usize,
+    },
+    /// The Virtual segment delete tool: where it was pressed, whether it draws a freehand line (Alt),
+    /// the line so far and whether the pointer has moved beyond a click.
+    Trim {
+        start: Point,
+        freehand: bool,
+        line: Vec<Point>,
+        moved: bool,
+    },
+    /// The Trim and join tool: where it was pressed, what the press is doing (trimming by click or
+    /// rectangle, trimming by a freehand line, or joining ends by a stroke from an end), the line so
+    /// far, whether the pointer has moved beyond a click, and whether Shift or Alt was held (trim
+    /// without joining).
+    TrimJoin {
+        start: Point,
+        kind: TjKind,
+        line: Vec<Point>,
+        moved: bool,
+        no_join: bool,
+    },
+    /// The Extend path tool: the end being dragged (its layer and point), and the curves of the path
+    /// that runs to it, read when the press began.
+    ExtendDrag {
+        layer: NodeId,
+        vertex: usize,
+        chain: Vec<figcraft_geom::kurbo::CubicBez>,
+    },
+    /// The Block shadow tool: the shape pressed, where, and whether the pointer has moved beyond a click.
+    ShadowDrag {
+        id: NodeId,
+        start: Point,
+        moved: bool,
+    },
+    /// The Perspective tool: the layers, the corner taken (0 to 3: top-left, top-right, bottom-right,
+    /// bottom-left), where it was, the plane when it was taken, where the pointer went down, and
+    /// whether it has moved beyond a click.
+    PerspectiveDrag {
+        ids: Vec<NodeId>,
+        corner: usize,
+        origin: Point,
+        quad: [Point; 4],
+        start: Point,
+        moved: bool,
+    },
+    /// The Slide anchor along path tool: the point taken, the network as it was and how far the drag has slid it.
+    SlideAnchor(Box<slide_anchor::SlideGrab>),
     Marquee {
         start: Point,
         /// Shift: toggle what it touches in the selection it started from (`base`).
@@ -604,6 +760,24 @@ pub(crate) enum Gesture {
         start: Point,
         last: Point,
     },
+    /// Gradient tool: dragging on a layer to create or redefine a gradient.
+    GradientDraw {
+        target: Option<NodeId>,
+        click_select: Option<NodeId>,
+        start: Point,
+        started: bool,
+        fills: bool,
+        index: usize,
+    },
+    /// Gradient tool: dragging an endpoint (`0 = from`, `1 = to`, `2 = width`) or stop (`3 + i`).
+    GradientHandle {
+        id: NodeId,
+        fills: bool,
+        index: usize,
+        which: usize,
+        start: Point,
+        moved: bool,
+    },
 }
 
 /// The angle step Shift keeps the Pen's segments to: 15°, six in a quarter turn.
@@ -675,13 +849,31 @@ pub(crate) struct HighlighterPreview {
 pub struct ToolState {
     pub tool: ToolId,
     pub(crate) gesture: Gesture,
+    /// The Slide anchor tool: the points selected (a layer and a point of it) for Shift+Delete.
+    pub(crate) slide_selected: Vec<(NodeId, usize)>,
     pub(crate) highlighter_generation: u64,
     pub(crate) highlighter_preview: Option<HighlighterPreview>,
     pub overlay: Overlay,
     pub pen: Option<PenPath>,
-    pub bspline: Option<PenPath>,
+    /// The B-Spline being drawn.
+    pub(crate) bspline: Option<BsplineDraft>,
+    /// The polyline being drawn.
+    pub(crate) polyline: Option<PolylineDraft>,
+    /// The Smear or Smudge stroke being made.
+    pub(crate) brush: Option<BrushStroke>,
+    /// The nib size and strength of the Smear and Smudge tools (`tool.brush`).
+    pub(crate) brush_settings: BrushSettings,
+    /// How the vector Extend tool carries an open end on (E cycles it).
+    pub(crate) extend_mode: crate::vectoredit::extend_path::ExtendMode,
+    pub(crate) curvature: Option<CurvatureDraft>,
     /// The 3-point rectangle or ellipse being drawn: the base so far (kept between presses).
     pub(crate) three_point: Option<ThreePointDraft>,
+    /// The Circle, 3-point arc or Spiral being drawn: the points placed so far.
+    pub(crate) point_draft: Option<PointDraft>,
+    /// The Trim and join tool: the open end picked by a click, waiting for a second one.
+    pub(crate) join_first: Option<crate::vectoredit::join_ends::OpenEnd>,
+    /// The open ends of the page, read when a join stroke starts.
+    pub(crate) tj_ends: Vec<crate::vectoredit::join_ends::OpenEnd>,
     /// Tool to return to after a temporary tool (space → hand).
     pub temp_from: Option<ToolId>,
     /// Last click (for double-click detection by agents that only send downs).
@@ -736,6 +928,24 @@ pub struct ToolState {
     /// before it. A Shift double-click works from the selection its first click found. A press
     /// with another tool clears them, and so does the double-click that uses them.
     pub(crate) selections_before_last_two_presses: [Option<(Point, Vec<NodeId>)>; 2],
+    /// State for the interactive Gradient tool (active kind, Fill vs Stroke target, selected stop).
+    pub gradient: GradientToolState,
+}
+
+/// Interactive Gradient tool state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct GradientToolState {
+    pub kind: figcraft_color::GradientKind,
+    pub fills: bool,
+    pub paint_index: usize,
+    pub selected_stop: usize,
+    pub lock_aspect: bool,
+}
+
+impl Default for GradientToolState {
+    fn default() -> Self {
+        Self { kind: figcraft_color::GradientKind::Linear, fills: true, paint_index: 0, selected_stop: 0, lock_aspect: true }
+    }
 }
 
 /// A drawing tool's ink (`tool.ink`): the colour and stroke weight its new strokes get. A colour

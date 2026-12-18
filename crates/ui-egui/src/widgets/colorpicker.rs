@@ -851,7 +851,7 @@ fn paint_type_row(ui: &mut Ui, app: &mut FigApp, target: &PickerTarget, paint: &
             GradientKind::Linear => 1,
             GradientKind::Radial => 2,
             GradientKind::Angular => 3,
-            GradientKind::Diamond => 4,
+            GradientKind::Diamond | GradientKind::Freeform => 4,
         },
         PaintKind::Image(_) => 5,
         PaintKind::Pattern(_) => 6,
@@ -1118,6 +1118,9 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
         }
         app.ui.picker_context = None;
         return;
+    }
+    if let Some(s) = app.ui.pending_stop.take() {
+        ctx.data_mut(|d| d.insert_temp(stop_id(), s));
     }
     let before = app.ui.picker.clone();
     if !sync_picker_target(app) {

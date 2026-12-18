@@ -127,6 +127,9 @@ impl Session {
     }
 
     pub(super) fn up(&mut self, ev: &PointerEvent) -> Result<()> {
+        if matches!(self.tool.gesture, Gesture::GradientDraw { .. } | Gesture::GradientHandle { .. }) {
+            return self.gradient_up(ev);
+        }
         // Alt went down or up since the last move: the drop is a copy or a move as the release has it.
         if matches!(&self.tool.gesture, Gesture::Move { moved: true, duplicate, .. } if *duplicate != ev.alt) {
             self.drag(ev)?;
@@ -250,6 +253,14 @@ impl Session {
                 }
             }
             Gesture::ThreePoint => self.three_point_up(ev),
+            Gesture::PointTool => self.point_tool_up(ev)?,
+            Gesture::BsplineDrag { .. } => self.tool.gesture = Gesture::None,
+            Gesture::Trim { start, freehand, line, moved } => self.trim_up(start, freehand, line, moved, ev)?,
+            Gesture::TrimJoin { start, kind, line, moved, no_join } => self.trim_join_up(start, kind, line, moved, no_join, ev)?,
+            Gesture::ExtendDrag { layer, vertex, chain } => self.extend_up(layer, vertex, chain, ev)?,
+            Gesture::ShadowDrag { id, start, moved } => self.shadow_up(id, start, moved, ev)?,
+            Gesture::PerspectiveDrag { .. } => self.perspective_up()?,
+            Gesture::SlideAnchor(grab) => self.slide_anchor_up(&grab)?,
             Gesture::Pan { .. } => {
                 self.tool.overlay.cursor = Cursor::Grab;
                 if let Some(t) = self.tool.temp_from.take() {
@@ -274,6 +285,7 @@ impl Session {
             Gesture::TextSelect { .. } | Gesture::TextBox { .. } | Gesture::Marquee { .. } | Gesture::None => {}
             Gesture::PenDrag { .. } | Gesture::ShapeBuild { .. } | Gesture::Origin => {}
             Gesture::Vector(_) => self.commit_interaction()?,
+            Gesture::GradientDraw { .. } | Gesture::GradientHandle { .. } => {}
         }
         if let Ok(ds) = self.ds_mut() {
             ds.revision += 1;

@@ -2,25 +2,31 @@
 
 pub mod animation;
 pub mod arrange;
+pub mod block_shadow;
 pub mod comment;
 pub mod component;
+pub mod contour;
 pub mod create;
 pub mod edit;
+pub mod extend_tool;
 pub mod facilitate;
 pub mod file;
+pub mod generate;
 pub mod image;
 pub mod layout;
 pub mod library;
 pub mod lists;
 pub mod page;
+pub mod perspective;
 pub mod props;
 pub mod proto;
 pub mod proto_actions;
 pub mod section;
-pub mod contour;
 pub mod structure;
 pub mod styles;
+pub mod swatches;
 pub mod text;
+pub mod trim_join;
 pub mod variables;
 pub mod variables_io;
 pub mod view;
@@ -83,6 +89,11 @@ fn registry() -> &'static Registry {
         list.extend(arrange::specs());
         list.extend(structure::specs());
         list.extend(contour::specs());
+        list.extend(block_shadow::specs());
+        list.extend(perspective::specs());
+        list.extend(generate::specs());
+        list.extend(trim_join::specs());
+        list.extend(extend_tool::specs());
         list.extend(section::specs());
         list.extend(layout::specs());
         list.extend(file::specs());
@@ -94,6 +105,7 @@ fn registry() -> &'static Registry {
         #[cfg(not(target_arch = "wasm32"))]
         list.extend(crate::icons::specs());
         list.extend(styles::specs());
+        list.extend(swatches::specs());
         list.extend(image::specs());
         list.extend(variables::specs());
         list.extend(variables_io::specs());

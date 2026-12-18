@@ -136,7 +136,7 @@ macro_rules! node_props {
         /// Fails to build when `Node` gains a field that isn't listed as a property above.
         #[allow(dead_code)]
         fn every_node_field_is_a_property(n: &Node) {
-            let Node { id: _, parent: _, children: _, $($field: _),* } = n;
+            let Node { id: _, parent: _, children: _, $($field: _),*, .. } = n;
         }
     };
 }

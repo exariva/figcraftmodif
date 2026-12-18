@@ -347,6 +347,18 @@ impl FigApp {
                         self.ui.comments.show(id);
                     }
                 }
+                "gradient.editStop" => {
+                    if let (Some(id), Some(fills), Some(index), Some(stop)) = (
+                        r.data.get("id").and_then(figcraft_engine::params::id_of),
+                        r.data.get("fills").and_then(Value::as_bool),
+                        r.data.get("index").and_then(Value::as_u64).map(|i| i as usize),
+                        r.data.get("stop").and_then(Value::as_u64).map(|i| i as usize),
+                    ) {
+                        self.open_picker(crate::colorpicker::PickerTarget::Paint { fills, index, ids: vec![id] }, None);
+                        self.ui.pending_stop = Some(stop);
+                        self.session.tool.gradient.selected_stop = stop;
+                    }
+                }
                 "annotation.new" => {
                     // The Annotation tool: show the Inspect tab (never toggle it away) and put the
                     // caret in the layer's new-note field.

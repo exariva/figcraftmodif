@@ -29,6 +29,7 @@ pub mod proto;
 mod section_tone;
 pub mod shared;
 pub mod styles;
+pub mod swatches;
 pub mod text;
 pub mod vector;
 pub mod vector_faces;
@@ -55,6 +56,9 @@ pub use props::*;
 pub use section_tone::{SECTION_COLORS, section_dark_tone};
 pub use shared::Shared;
 pub use styles::*;
+pub use swatches::{
+    DEFAULT_GROUP as DEFAULT_SWATCH_GROUP, MAX_GROUPS as MAX_SWATCH_GROUPS, MAX_SWATCHES, Swatch, SwatchGroup, SwatchGroupId, SwatchId, Swatches,
+};
 pub use text::*;
 pub use vector::*;
 pub use vector_faces::Face;
@@ -276,6 +280,9 @@ pub struct Document {
     /// Image adjustment presets saved in this file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub image_presets: Vec<ImagePreset>,
+    /// Named colours kept in the file, in palettes (see [`swatches`]).
+    #[serde(default, skip_serializing_if = "Swatches::is_empty")]
+    pub swatches: Swatches,
     /// The design system and rules this file's review follows (`design.configure`).
     #[serde(default, skip_serializing_if = "DesignReview::is_default")]
     pub design_review: DesignReview,
@@ -343,6 +350,7 @@ impl Document {
             published: None,
             color_profile: ColorProfile::Srgb,
             image_presets: Vec::new(),
+            swatches: Swatches::default(),
             design_review: DesignReview::default(),
             annotation_categories: None,
             dev_snapshots: BTreeMap::new(),

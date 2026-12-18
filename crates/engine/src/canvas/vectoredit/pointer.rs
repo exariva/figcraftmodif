@@ -95,6 +95,11 @@ pub(crate) enum VGesture {
         start: Point,
         hit: Option<VHit>,
     },
+    /// Extend path: the end being dragged and the curves of its path (far end → the end).
+    Extend {
+        vertex: usize,
+        chain: Vec<figcraft_geom::kurbo::CubicBez>,
+    },
     /// Paint bucket: the points dragged over so far (local).
     Paint {
         stamps: Vec<Point>,
@@ -363,6 +368,60 @@ impl Session {
         Ok(())
     }
 
+    /// The open end of the edited layer under the pointer, with the curves of its path.
+    fn extend_end_at(&self, ve: &VectorEdit, ev: &PointerEvent) -> Option<(usize, Vec<figcraft_geom::kurbo::CubicBez>)> {
+        let doc = self.doc().ok()?;
+        let net = network(doc, ve.id)?;
+        let at = doc.world_transform(ve.id).inverse() * ev.p();
+        let tol = 6.0 / ev.zoom.max(1e-6);
+        let vi = (0..net.vertices.len())
+            .filter(|v| net.incident(*v).len() == 1)
+            .map(|v| (v, (net.vertices[v].point() - at).hypot()))
+            .filter(|(_, d)| *d <= tol)
+            .min_by(|a, b| a.1.total_cmp(&b.1))?
+            .0;
+        Some((vi, super::extend_path::chain_to(net, vi)?.cubics))
+    }
+
+    /// Show the end dragged to the pointer: the path as extended by the length the pointer asks for.
+    /// Returns that length.
+    fn extend_preview(&mut self, ve: &VectorEdit, vertex: usize, chain: &[figcraft_geom::kurbo::CubicBez], ev: &PointerEvent) -> Result<f64> {
+        let id = ve.id;
+        let mode = self.tool.extend_mode;
+        let at = self.doc()?.world_transform(id).inverse() * ev.p();
+        let tol = 6.0 / ev.zoom.max(1e-6);
+        let end = chain.last().map_or(at, |c| c.p3);
+        let length = if (at - end).hypot() <= tol { 0.0 } else { super::extend_path::length_to(chain, at, mode).unwrap_or(0.0) };
+        self.preview(|doc, _| {
+            edit(doc, id, |net| super::extend_path::extend_by(net, vertex, length, mode))?;
+            Ok(())
+        })?;
+        Ok(length)
+    }
+
+    /// Over an open end the Extend tool shows how it would go on.
+    fn extend_hover(&mut self, ve: &VectorEdit, ev: &PointerEvent) {
+        self.tool.overlay.outline.clear();
+        let Some((_, chain)) = self.extend_end_at(ve, ev) else { return };
+        let Some(ext) = super::extend_path::extended(&chain, 60.0 / ev.zoom.max(1e-6), self.tool.extend_mode) else { return };
+        let w = self.doc().map(|d| d.world_transform(ve.id)).unwrap_or_default();
+        let from = chain.len().saturating_sub(1);
+        let mut line = Vec::new();
+        for c in ext.iter().skip(from.min(ext.len().saturating_sub(1))) {
+            let mut path = figcraft_geom::BezPath::new();
+            path.move_to(c.p0);
+            path.curve_to(c.p1, c.p2, c.p3);
+            figcraft_geom::kurbo::flatten(path.iter(), 0.4, |el| {
+                if let figcraft_geom::kurbo::PathEl::MoveTo(p) | figcraft_geom::kurbo::PathEl::LineTo(p) = el {
+                    let q = w * p;
+                    line.push([q.x, q.y]);
+                }
+            });
+        }
+        self.tool.overlay.outline = line;
+        self.tool.overlay.outline_closed = false;
+    }
+
     fn vector_hover(&mut self, ve: &VectorEdit, ev: &PointerEvent) -> Result<()> {
         let doc = self.doc()?.clone();
         let tol = 6.0 / ev.zoom.max(1e-6);
@@ -393,6 +452,10 @@ impl Session {
         ov.rubber = None;
         ov.guides.clear();
         ov.brush = (ve.tool == VTool::Eraser).then(|| [ev.x, ev.y, ERASER_PX / ev.zoom.max(1e-6)]);
+        if ve.tool == VTool::Extend {
+            self.extend_hover(ve, ev);
+        }
+        let ov = &mut self.tool.overlay;
         // What a press here would do (see `vector_down`).
         ov.cursor = match (ve.tool, h) {
             (VTool::Bend, _) => Cursor::Pen(PenCursor::Bend),
@@ -848,6 +911,12 @@ impl Session {
                 self.vgesture(VGesture::Lasso { points: vec![ev.p()], base: Self::select_base(ve, ev.shift) });
             }
             // A click cuts there when the pointer goes up; a drag cuts across (see `cut_up`).
+            VTool::Extend => {
+                if let Some((vertex, chain)) = self.extend_end_at(ve, ev) {
+                    self.begin_interaction("Extend path")?;
+                    self.vgesture(VGesture::Extend { vertex, chain });
+                }
+            }
             VTool::Cut => {
                 self.tool.overlay.rubber = Some([ev.x, ev.y, ev.x, ev.y]);
                 self.vgesture(VGesture::Cut { start: ev.p(), hit: h });
@@ -1044,6 +1113,10 @@ impl Session {
                 }
                 self.vgesture(VGesture::Erase { stamps, radius });
             }
+            VGesture::Extend { vertex, chain } => {
+                self.extend_preview(ve, vertex, &chain, ev)?;
+                self.vgesture(VGesture::Extend { vertex, chain });
+            }
             VGesture::Cut { start, .. } => self.tool.overlay.rubber = Some([start.x, start.y, ev.x, ev.y]),
             VGesture::Paint { mut stamps } => {
                 if stamps.last().is_none_or(|l| (w * *l - ev.p()).hypot() * ev.zoom >= 2.0) && stamps.len() < 10_000 {
@@ -1156,6 +1229,14 @@ impl Session {
             VGesture::Erase { .. } | VGesture::Paint { .. } => self.commit_interaction()?,
             VGesture::BoxScale { pick, .. } => self.box_scale_up(pick)?,
             VGesture::Cut { start, hit } => self.cut_up(ve, start, hit, ev)?,
+            VGesture::Extend { vertex, chain } => {
+                let length = self.extend_preview(ve, vertex, &chain, ev)?;
+                if length == 0.0 {
+                    self.cancel_interaction()?;
+                } else {
+                    self.commit_interaction()?;
+                }
+            }
             VGesture::Width(g) => self.width_up(g)?,
         }
         if let Ok(ds) = self.ds_mut() {

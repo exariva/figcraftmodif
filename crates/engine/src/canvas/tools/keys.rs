@@ -13,10 +13,67 @@ impl Session {
             self.pen_enter()?;
             return Ok(true);
         }
+        // E changes how the Extend path tool carries an end on: straight, curve, arc.
+        if name == "E" && !shift && !alt && !cmd && self.tool.tool == ToolId::ExtendPath {
+            self.extend_mode_set(None);
+            return Ok(true);
+        }
+        if name == "Enter" && !alt && !cmd && self.tool.bspline.is_some() {
+            self.bspline_finish()?;
+            return Ok(true);
+        }
+        if name == "Enter" && !alt && !cmd && self.tool.polyline.is_some() {
+            self.polyline_finish()?;
+            return Ok(true);
+        }
+        if name == "Enter" && !alt && !cmd && self.tool.point_draft.is_some() {
+            self.point_tool_enter()?;
+            return Ok(true);
+        }
+        if name == "Enter" && !alt && !cmd && self.tool.curvature.is_some() {
+            self.curvature_finish()?;
+            return Ok(true);
+        }
+        // The Curvature tool: 1 to 5 pick the curve (Hybrid, S9, Cubic G2, Yuksel Hybrid, Hobby), X
+        // makes the next point a corner, C flips the selected point, Backspace or Delete removes it.
+        if self.tool.tool == ToolId::Curvature && !alt && !cmd && !shift {
+            let key = crate::keymap::normalize(name).map_or(name, |(k, _)| k);
+            if let Ok(n @ 1..=5) = key.parse::<u8>() {
+                self.curvature_set_kind(n - 1)?;
+                return Ok(true);
+            }
+            if key.eq_ignore_ascii_case("x") {
+                self.curvature_toggle_next_corner();
+                return Ok(true);
+            }
+            if key.eq_ignore_ascii_case("c") && self.curvature_toggle_selected()? {
+                return Ok(true);
+            }
+            if key == "Delete" && self.curvature_delete_selected()? {
+                return Ok(true);
+            }
+        }
+        if matches!(name, "Backspace" | "Delete") && !alt && !cmd && self.tool.bspline.is_some() {
+            // The last point placed goes (Alt-click takes out any one).
+            let last = self.tool.bspline.as_ref().map_or(0, |b| b.points.len().saturating_sub(1));
+            self.bspline_remove(last)?;
+            return Ok(true);
+        }
+        // The Polyline tool: the last node placed goes.
+        if matches!(name, "Backspace" | "Delete") && !alt && !cmd && self.polyline_remove_last()? {
+            return Ok(true);
+        }
+        // The Slide anchor tool: Shift+Delete or Shift+Backspace takes out the selected points, keeping the shape.
+        if matches!(name, "Backspace" | "Delete") && shift && !alt && !cmd && self.slide_anchor_delete()? {
+            return Ok(true);
+        }
         if self.ds().is_ok_and(|d| d.vector_edit.is_some()) {
             return crate::vectoredit::key(self, name, shift, alt, cmd);
         }
         if !alt && !cmd && self.guide_key(name, shift)? {
+            return Ok(true);
+        }
+        if !alt && !cmd && !shift && self.gradient_key(name)? {
             return Ok(true);
         }
         crate::shapebuilder::key(self, name)
@@ -124,12 +181,29 @@ impl Session {
         if self.live_unfollow() {
             return Ok(());
         }
+        if self.tool.point_draft.is_some() {
+            self.point_tool_cancel();
+            return Ok(());
+        }
         if self.tool.three_point.is_some() {
             self.three_point_cancel();
             return Ok(());
         }
+        if self.tool.bspline.is_some() {
+            return self.bspline_finish();
+        }
+        if self.tool.polyline.is_some() {
+            return self.polyline_finish();
+        }
+        if self.tool.curvature.is_some() {
+            return self.curvature_finish();
+        }
         if self.tool.pen.is_some() {
             return self.pen_end();
+        }
+        if self.tool.join_first.is_some() {
+            self.trim_join_cancel();
+            return Ok(());
         }
         if self.tool.busy() {
             self.tool.gesture = Gesture::None;

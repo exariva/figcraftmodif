@@ -346,6 +346,43 @@ fn draw(p: &P, icon: Icon) {
             p.line(6.0, 10.0, 11.5, 2.5);
             p.line(10.0, 10.0, 4.5, 2.5);
         }
+        ExtendPath => {
+            // A path ending in a dot, carried on up and to the right as a dashed line.
+            p.line(2.5, 13.0, 8.0, 7.5);
+            p.dot(8.0, 7.5, 1.3);
+            p.line(9.8, 5.7, 10.8, 4.7);
+            p.line(12.0, 3.5, 13.5, 2.0);
+        }
+        TrimJoin => {
+            // Two path ends that met: a V closed at its point, with a short cut mark across each free end.
+            p.poly(&[(3.0, 3.5), (8.0, 12.0), (13.0, 3.5)], false);
+            p.dot(8.0, 12.0, 1.3);
+            p.line(1.5, 2.0, 4.5, 5.0);
+            p.line(11.5, 5.0, 14.5, 2.0);
+        }
+        BlockShadow => {
+            // A square with its flat shadow running down and to the right.
+            p.rect(2.5, 2.5, 9.5, 9.5, 0.5);
+            p.line(9.5, 2.5, 13.5, 6.5);
+            p.line(2.5, 9.5, 6.5, 13.5);
+            p.poly(&[(13.5, 6.5), (13.5, 13.5), (6.5, 13.5)], false);
+            p.line(9.5, 9.5, 13.5, 13.5);
+        }
+        Perspective => {
+            // A plane that narrows toward the top, with its far corners marked and its centre line.
+            p.poly(&[(5.0, 3.5), (11.0, 3.5), (14.0, 13.0), (2.0, 13.0)], true);
+            p.line(8.0, 3.5, 8.0, 13.0);
+            p.dot(5.0, 3.5, 1.0);
+            p.dot(11.0, 3.5, 1.0);
+        }
+        SlideAnchor => {
+            // A curve with a point on it, and a double arrow above it along the curve's direction.
+            p.poly(&[(2.0, 13.0), (4.5, 9.5), (8.0, 8.0), (11.5, 9.5), (14.0, 13.0)], false);
+            p.dot(8.0, 8.0, 1.4);
+            p.line(4.0, 4.5, 12.0, 4.5);
+            p.poly(&[(6.0, 2.8), (4.0, 4.5), (6.0, 6.2)], false);
+            p.poly(&[(10.0, 2.8), (12.0, 4.5), (10.0, 6.2)], false);
+        }
         Crop => {
             // Two right angles overlapping into a frame, each running past the other's corner.
             p.poly(&[(4.5, 1.5), (4.5, 11.5), (14.5, 11.5)], false);
@@ -378,6 +415,29 @@ fn draw(p: &P, icon: Icon) {
                 p.dot(x, y, 0.95);
             }
         }
+        Circle => {
+            let (cx, cy, r) = (8.0_f32, 8.0_f32, 5.5_f32);
+            let at = |t: f32| (cx + r * t.cos(), cy + r * t.sin());
+            p.path(&(0..24).map(|i| at(TAU * i as f32 / 24.0)).collect::<Vec<_>>(), true);
+            for t in [0.5_f32, 2.6, 4.7] {
+                let (x, y) = at(t);
+                p.dot(x, y, 0.95);
+            }
+        }
+        ThreePointArc => {
+            let (cx, cy, r) = (8.0_f32, 11.5_f32, 6.5_f32);
+            let at = |t: f32| (cx + r * t.cos(), cy + r * t.sin());
+            let (a0, a1) = (PI * 1.12, PI * 1.88);
+            p.path(&(0..=16).map(|i| at(a0 + (a1 - a0) * i as f32 / 16.0)).collect::<Vec<_>>(), false);
+            for t in [a0, PI * 1.5, a1] {
+                let (x, y) = at(t);
+                p.dot(x, y, 0.95);
+            }
+        }
+        Spiral => {
+            let at = |t: f32| (8.0 + 6.0 * t * (TAU * 2.25 * t).cos(), 8.0 + 6.0 * t * (TAU * 2.25 * t).sin());
+            p.path(&(0..=40).map(|i| at(i as f32 / 40.0)).collect::<Vec<_>>(), false);
+        }
         Image => {
             p.rect(2.5, 3.5, 13.5, 12.5, 1.0);
             p.poly(&[(2.5, 11.5), (6.0, 8.0), (9.0, 11.0), (10.5, 9.5), (13.5, 12.5)], false);
@@ -409,6 +469,88 @@ fn draw(p: &P, icon: Icon) {
             p.dot(6.0, 4.0, 1.1);
             p.dot(10.0, 12.0, 1.1);
             p.dot(13.5, 4.5, 1.1);
+        }
+        Polyline => {
+            // The Polyline tool: straight segments joined at nodes.
+            let nodes = [(2.5, 13.0), (5.5, 4.0), (9.5, 10.5), (13.5, 3.0)];
+            p.poly(&nodes, false);
+            for (x, y) in nodes {
+                p.dot(x, y, 1.1);
+            }
+        }
+        Smear => {
+            // The Smear tool: a blob pulled out into a tail, a node on the tip.
+            p.circle(5.0, 8.0, 3.5);
+            p.poly(&[(7.8, 5.9), (13.5, 8.0), (7.8, 10.1)], false);
+            p.dot(13.5, 8.0, 1.1);
+        }
+        Smudge => {
+            // The Smudge tool: a round brush dragging paint into a tapered smear.
+            p.line(14.0, 2.5, 10.0, 6.5);
+            p.circle(8.0, 8.5, 2.4);
+            p.poly(&[(6.2, 10.4), (4.5, 12.0), (2.0, 14.0)], false);
+        }
+        Smooth => {
+            // The Smooth tool: a jagged line turning into a smooth wave, a node where it starts.
+            p.poly(&[(1.5, 12.0), (3.5, 8.0), (5.5, 12.0), (8.0, 8.0)], false);
+            let wave: Vec<(f32, f32)> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    (8.0 + 6.5 * t, 10.0 - 2.0 * (3.0 * std::f32::consts::PI * t).cos())
+                })
+                .collect();
+            p.poly(&wave, false);
+            p.dot(8.0, 8.0, 1.1);
+        }
+        Twirl => {
+            // The Twirl tool: a shape with a spiral winding inside it.
+            p.poly(&[(2.5, 2.5), (13.5, 2.5), (13.5, 13.5), (2.5, 13.5)], true);
+            let spiral: Vec<(f32, f32)> = (0..=24)
+                .map(|i| {
+                    let t = i as f32 / 24.0;
+                    let a = t * 1.75 * std::f32::consts::TAU;
+                    let r = 0.6 + 3.8 * t;
+                    (8.0 + r * a.cos(), 8.0 + r * a.sin())
+                })
+                .collect();
+            p.poly(&spiral, false);
+            if let Some(&(x, y)) = spiral.last() {
+                p.dot(x, y, 1.1);
+            }
+        }
+        Attract => {
+            // The Attract / Repel tool: four arrows drawn in towards a shape.
+            p.circle(8.0, 8.0, 2.0);
+            for (dx, dy) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                p.line(8.0 + 6.0 * dx, 8.0 + 6.0 * dy, 8.0 + 3.6 * dx, 8.0 + 3.6 * dy);
+                p.dot(8.0 + 6.0 * dx, 8.0 + 6.0 * dy, 0.9);
+            }
+        }
+        Roughen => {
+            // The Roughen tool: a shape whose top edge is sawn into a zigzag.
+            p.poly(&[(2.5, 7.0), (2.5, 13.0), (13.5, 13.0), (13.5, 7.0)], false);
+            p.poly(&[(2.5, 7.0), (4.5, 3.5), (6.5, 7.0), (8.5, 3.5), (10.5, 7.0), (12.5, 3.5), (13.5, 7.0)], false);
+        }
+        Swatches => {
+            // The Swatches tab: four colour chips in a grid, one of them marked.
+            p.poly(&[(2.0, 2.0), (7.0, 2.0), (7.0, 7.0), (2.0, 7.0)], true);
+            p.poly(&[(9.0, 2.0), (14.0, 2.0), (14.0, 7.0), (9.0, 7.0)], true);
+            p.poly(&[(2.0, 9.0), (7.0, 9.0), (7.0, 14.0), (2.0, 14.0)], true);
+            p.poly(&[(9.0, 9.0), (14.0, 9.0), (14.0, 14.0), (9.0, 14.0)], true);
+            p.dot(11.5, 11.5, 1.2);
+        }
+        Curvature => {
+            // The Curvature tool: a smooth arch through three points, with no handles.
+            let curve: Vec<(f32, f32)> = (0..=20)
+                .map(|i| {
+                    let x = 2.5 + 11.0 * i as f32 / 20.0;
+                    (x, 12.5 - 0.28 * (x - 2.5) * (13.5 - x))
+                })
+                .collect();
+            p.path(&curve, false);
+            p.dot(2.5, 12.5, 1.1);
+            p.dot(8.0, 4.0, 1.1);
+            p.dot(13.5, 12.5, 1.1);
         }
         Pencil => {
             p.poly(&[(2.5, 13.5), (3.2, 10.3), (10.5, 3.0), (13.0, 5.5), (5.7, 12.8)], true);
@@ -782,6 +924,19 @@ fn draw(p: &P, icon: Icon) {
         }
         StrokeIcon => p.rect(2.5, 2.5, 13.5, 13.5, 2.0),
         Fill => p.fill_rect(2.0, 2.0, 14.0, 14.0, 2.0),
+        Gradient => {
+            p.rect(2.5, 2.5, 13.5, 13.5, 2.0);
+            p.shade(&[(4.0, 4.0, 0.0), (12.0, 4.0, 0.25), (12.0, 12.0, 0.85), (4.0, 12.0, 0.25)], &[0, 1, 2, 0, 2, 3]);
+            p.circle(5.5, 10.5, 1.5);
+            p.circle(10.5, 5.5, 1.5);
+            p.line(6.6, 9.4, 9.4, 6.6);
+        }
+        Transparency => {
+            // A wine-glass silhouette: bowl, stem, and base.
+            p.poly(&[(4.5, 2.5), (11.5, 2.5), (11.0, 6.5), (8.0, 9.0), (5.0, 6.5)], true);
+            p.line(8.0, 9.0, 8.0, 13.5);
+            p.line(5.5, 13.5, 10.5, 13.5);
+        }
         GradientLinear => {
             p.rect(2.5, 2.5, 13.5, 13.5, 2.0);
             p.shade(&[(4.0, 4.0, 1.0), (12.0, 4.0, 0.0), (12.0, 12.0, 0.0), (4.0, 12.0, 1.0)], &[0, 1, 2, 0, 2, 3]);

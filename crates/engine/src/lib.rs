@@ -240,6 +240,8 @@ mod batch_undo_snapshot_tests;
 #[cfg(test)]
 mod binding_lists_tests;
 #[cfg(test)]
+mod block_shadow_tests;
+#[cfg(test)]
 mod board_code_gutter_tests;
 #[cfg(test)]
 mod board_code_tests;
@@ -300,6 +302,8 @@ mod branch_versions_tests;
 #[cfg(test)]
 mod brush_tests;
 #[cfg(test)]
+mod bspline_tests;
+#[cfg(test)]
 mod canvas_fixes_tests;
 #[cfg(test)]
 mod code_connect_raw_tests;
@@ -332,9 +336,13 @@ mod components_scale_tests;
 #[cfg(test)]
 mod connector_anywhere_tests;
 #[cfg(test)]
+mod contour_tests;
+#[cfg(test)]
 mod convert_container_tests;
 #[cfg(test)]
 mod cursor_tests;
+#[cfg(test)]
+mod curvature_view_tests;
 #[cfg(test)]
 mod custom_keys_tests;
 #[cfg(test)]
@@ -396,6 +404,8 @@ mod export_layout_tests;
 #[cfg(test)]
 mod export_profile_tests;
 #[cfg(test)]
+mod extend_tool_tests;
+#[cfg(test)]
 mod extended_chain_tests;
 #[cfg(test)]
 mod eyedropper_create_tests;
@@ -431,6 +441,8 @@ mod frame_tests;
 mod frames_behaviour_tests;
 #[cfg(test)]
 mod fx_behaviour_tests;
+#[cfg(test)]
+mod generate_tests;
 #[cfg(test)]
 mod gesture_preview_tests;
 #[cfg(test)]
@@ -628,6 +640,8 @@ mod pencil_shift_tests;
 #[cfg(test)]
 mod penpot_export_tests;
 #[cfg(test)]
+mod perspective_tests;
+#[cfg(test)]
 mod pixel_preview_tests;
 #[cfg(test)]
 mod place_crosshair_tests;
@@ -651,6 +665,8 @@ mod plugin_network_tests;
 mod plugin_panels_tests;
 #[cfg(test)]
 pub(crate) mod plugins_tests;
+#[cfg(test)]
+mod point_tools_tests;
 #[cfg(test)]
 mod progressive_blur_tests;
 #[cfg(test)]
@@ -700,6 +716,8 @@ mod rotated_select_tests;
 #[cfg(test)]
 mod rotation_origin_tests;
 #[cfg(test)]
+mod roughen_tests;
+#[cfg(test)]
 mod save_disk_changes_tests;
 #[cfg(test)]
 mod save_format_tests;
@@ -740,6 +758,8 @@ mod shortcut_parity_tests;
 #[cfg(test)]
 mod sketch_import_tests;
 #[cfg(test)]
+mod slide_anchor_tests;
+#[cfg(test)]
 mod slot_tests;
 #[cfg(test)]
 mod stored_ids_tests;
@@ -755,6 +775,8 @@ mod style_vars_tests;
 mod styles_behaviour_tests;
 #[cfg(test)]
 mod svg_import_tests;
+#[cfg(test)]
+mod swatch_tests;
 #[cfg(test)]
 mod tailwind_tests;
 #[cfg(test)]
@@ -786,11 +808,15 @@ mod textfit_tests;
 #[cfg(test)]
 mod theme_pages_tests;
 #[cfg(test)]
+mod three_point_tests;
+#[cfg(test)]
 mod tidy_tests;
 #[cfg(test)]
 mod tiff_tests;
 #[cfg(test)]
 mod transform_behaviour_tests;
+#[cfg(test)]
+mod trim_join_tests;
 #[cfg(test)]
 mod unknown_params_tests;
 #[cfg(test)]
@@ -839,14 +865,6 @@ mod vector_path_set_tests;
 mod version_preview_tests;
 #[cfg(test)]
 mod version_tests;
-#[cfg(test)]
-mod curvature_view_tests;
-#[cfg(test)]
-mod roughen_tests;
-#[cfg(test)]
-mod contour_tests;
-#[cfg(test)]
-mod three_point_tests;
 #[cfg(test)]
 mod view_autopan_tests;
 #[cfg(test)]

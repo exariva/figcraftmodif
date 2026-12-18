@@ -2895,7 +2895,16 @@ fn svg_gradient(radial: bool, attrs: &serde_json::Map<String, Value>, stops_node
         return None;
     }
     stops.sort_by(|a, b| a.position.total_cmp(&b.position));
-    Some(Gradient { kind: if radial { GradientKind::Radial } else { GradientKind::Linear }, stops, from, to, width })
+    Some(Gradient {
+        kind: if radial { GradientKind::Radial } else { GradientKind::Linear },
+        stops,
+        from,
+        to,
+        width,
+        spread: Default::default(),
+        easing: Default::default(),
+        points: Default::default(),
+    })
 }
 
 /// Read a named SVG gradient definition when its geometry is supported.
@@ -4341,7 +4350,16 @@ fn gradient(v: &Value) -> Option<Gradient> {
     let dx = to.0 - from.0;
     let dy = to.1 - from.1;
     let radius = number(v, "width", 1.0).clamp(0.0, 1000.0);
-    let mut g = Gradient { kind, stops, from, to, width: (from.0 - dy * radius, from.1 + dx * radius) };
+    let mut g = Gradient {
+        kind,
+        stops,
+        from,
+        to,
+        width: (from.0 - dy * radius, from.1 + dx * radius),
+        spread: Default::default(),
+        easing: Default::default(),
+        points: Default::default(),
+    };
     if kind == GradientKind::Linear {
         g.square_linear_width(1.0, 1.0);
     }

@@ -122,6 +122,9 @@ impl Session {
         if self.ds().is_ok_and(|d| d.preview.is_none()) && self.pen_undo()? {
             return Ok(true);
         }
+        if self.ds().is_ok_and(|d| d.preview.is_none()) && self.bspline_undo()? {
+            return Ok(true);
+        }
         let live = self.ds().is_ok_and(|d| self.live_doc(d.uid));
         let ds = self.ds_mut()?;
         if ds.preview.is_some() {

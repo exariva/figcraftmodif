@@ -21,6 +21,11 @@ use crate::theme::Tokens;
 use crate::toolbar::tool_cell;
 use crate::widgets::{self, Lead};
 
+#[path = "brush_bar.rs"]
+mod brush_bar;
+#[path = "curvature_bar.rs"]
+mod curvature_bar;
+
 /// The stroke weight field's width.
 const FIELD_W: f32 = 72.0;
 const HEIGHT: f32 = 40.0;
@@ -30,6 +35,14 @@ const HEIGHT: f32 = 40.0;
 pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
     let tool = app.session.tool.tool;
     if app.ui.tool_flyout.is_some() {
+        return;
+    }
+    if tool == ToolId::Curvature {
+        curvature_bar::show(app, ui, pill);
+        return;
+    }
+    if tool.is_brush() {
+        brush_bar::show(app, ui, pill);
         return;
     }
     if tool == ToolId::Eraser {

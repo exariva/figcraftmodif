@@ -8,8 +8,6 @@
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveDeriv, Point, Vec2};
 
-
-
 /// How near a handle may lie to its anchor and still count as "no handle".
 const HANDLE_EPS: f64 = 1e-9;
 
@@ -498,7 +496,6 @@ pub fn comb_closes(sp: &CurveRun, teeth: &[CombTooth]) -> bool {
         _ => false,
     }
 }
-
 
 #[cfg(test)]
 mod tests {

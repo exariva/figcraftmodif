@@ -361,12 +361,16 @@ impl Session {
             path
         };
         let (params, path, closed) = match recognize(&local) {
-            Some(Recognized::Rectangle { rect, rotation }) if rotation.abs() < 1e-6 => {
-                (json!({"type": "rectangle", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Rectangle"}), None, true)
-            }
-            Some(Recognized::Ellipse { rect, rotation }) if rotation.abs() < 1e-6 => {
-                (json!({"type": "ellipse", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Ellipse"}), None, true)
-            }
+            Some(Recognized::Rectangle { rect, rotation }) if rotation.abs() < 1e-6 => (
+                json!({"type": "rectangle", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Rectangle"}),
+                None,
+                true,
+            ),
+            Some(Recognized::Ellipse { rect, rotation }) if rotation.abs() < 1e-6 => (
+                json!({"type": "ellipse", "x": rect.x0, "y": rect.y0, "width": rect.width(), "height": rect.height(), "name": "Ellipse"}),
+                None,
+                true,
+            ),
             Some(Recognized::Rectangle { rect, rotation }) => (json!({}), Some(about(rect, rotation, rect.to_path(0.1))), true),
             Some(Recognized::Ellipse { rect, rotation }) => {
                 (json!({}), Some(about(rect, rotation, figcraft_geom::kurbo::Ellipse::from_rect(rect).to_path(0.1))), true)
@@ -411,6 +415,10 @@ impl Session {
         let tool = self.tool.tool;
         if tool == ToolId::Eraser {
             return Some((None, 2.0 * self.tool.board.eraser_reach()));
+        }
+        // Smear and Smudge show their nib: a ring as wide as the brush reaches.
+        if tool.is_brush() {
+            return Some((None, 2.0 * self.tool.brush_size()));
         }
         let ink = self.tool.ink(tool)?;
         let color = if tool == ToolId::Pencil { self.pencil_color_at(p).ok() } else { ink.color };

@@ -226,11 +226,74 @@ pub struct WidthPoint {
     /// How much wider the right side is than the left, -1..=1 (0: symmetric; 1: all on the right).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bias: f64,
+    /// Degrees the cross-section is turned from square to the path (positive turns it clockwise on
+    /// screen, -89..=89): the edge points of this width sit on the turned line, so a stroke with an
+    /// angle has slanted ends and cuts like a flat nib.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
+    /// How the width goes from this point to the next.
+    #[serde(default, skip_serializing_if = "WidthJoin::is_smooth")]
+    pub join: WidthJoin,
+    /// This point is a corner of the width curve: the curve keeps its own slope on each side.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cusp: bool,
 }
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// How the width (and angle) goes from one width point to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WidthJoin {
+    /// A smooth curve that never overshoots its points.
+    #[default]
+    Smooth,
+    /// A straight change.
+    Straight,
+    /// A smooth change that is flat at both points (an S).
+    Ease,
+    /// The width holds until the next point, then jumps.
+    Step,
+}
+
+impl WidthJoin {
+    pub const ALL: [WidthJoin; 4] = [WidthJoin::Smooth, WidthJoin::Straight, WidthJoin::Ease, WidthJoin::Step];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            WidthJoin::Smooth => "smooth",
+            WidthJoin::Straight => "straight",
+            WidthJoin::Ease => "ease",
+            WidthJoin::Step => "step",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            WidthJoin::Smooth => "Smooth",
+            WidthJoin::Straight => "Straight",
+            WidthJoin::Ease => "Ease",
+            WidthJoin::Step => "Step",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<WidthJoin> {
+        WidthJoin::ALL.into_iter().find(|j| j.id().eq_ignore_ascii_case(s.trim()))
+    }
+
+    fn is_smooth(&self) -> bool {
+        *self == WidthJoin::Smooth
+    }
+}
+
+/// The most a width point turns the cross-section, in degrees either way.
+pub const MAX_WIDTH_ANGLE: f64 = 89.0;
 
 /// A side of a path for one-sided widths (looking along the path on screen, y down).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,7 +323,7 @@ impl WidthSide {
 impl WidthPoint {
     /// A symmetric point.
     pub const fn new(t: f64, scale: f64) -> Self {
-        Self { t, scale, bias: 0.0 }
+        Self { t, scale, bias: 0.0, angle: 0.0, join: WidthJoin::Smooth, cusp: false }
     }
 
     /// A point from its left and right side scales (negative or non-finite sides count as 0).
@@ -269,7 +332,7 @@ impl WidthPoint {
         let (l, r) = (clean(left), clean(right));
         let sum = l + r;
         let bias = if sum > 1e-12 { ((r - l) / sum).clamp(-1.0, 1.0) } else { 0.0 };
-        Self { t, scale: sum / 2.0, bias }
+        Self { t, scale: sum / 2.0, bias, angle: 0.0, join: WidthJoin::Smooth, cusp: false }
     }
 
     /// The left and right side scales.
@@ -321,6 +384,9 @@ impl WidthProfile {
                 t: p.t.clamp(0.0, 1.0),
                 scale: p.scale.clamp(0.0, Self::MAX_SCALE),
                 bias: if p.bias.is_finite() { p.bias.clamp(-1.0, 1.0) } else { 0.0 },
+                angle: if p.angle.is_finite() { p.angle.clamp(-MAX_WIDTH_ANGLE, MAX_WIDTH_ANGLE) } else { 0.0 },
+                join: p.join,
+                cusp: p.cusp,
             })
             .collect();
         points.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -347,11 +413,19 @@ impl WidthProfile {
         self.points.iter().all(WidthPoint::symmetric)
     }
 
-    /// `value` of the points at `t`: monotone cubic between points, held flat before the first and
-    /// after the last.
+    /// `value` of the points at `t`: monotone cubic between points (or what each point's join says),
+    /// held flat before the first and after the last. Never negative; no points = 1 (uniform).
     fn interp(&self, t: f64, value: impl Fn(&WidthPoint) -> f64) -> f64 {
+        if self.points.is_empty() {
+            return 1.0;
+        }
+        self.interp_raw(t, value).max(0.0)
+    }
+
+    /// Like `interp` but signed (angles) and 0 with no points.
+    fn interp_raw(&self, t: f64, value: impl Fn(&WidthPoint) -> f64) -> f64 {
         let pts = &self.points;
-        let (Some(first), Some(last)) = (pts.first(), pts.last()) else { return 1.0 };
+        let (Some(first), Some(last)) = (pts.first(), pts.last()) else { return 0.0 };
         if !t.is_finite() || t <= first.t {
             return value(first);
         }
@@ -365,12 +439,37 @@ impl WidthProfile {
             return value(b);
         }
         let u = (t - a.t) / h;
+        match a.join {
+            WidthJoin::Straight => return value(a) + (value(b) - value(a)) * u,
+            WidthJoin::Step => return value(a),
+            WidthJoin::Ease => return value(a) + (value(b) - value(a)) * u * u * (3.0 - 2.0 * u),
+            WidthJoin::Smooth => {}
+        }
+        // A cusp keeps the slope of this span at its end; otherwise the slope is shared with the
+        // neighbouring span.
+        let m0 = if a.cusp { self.secant(k, &value) } else { self.tangent(k, &value) };
+        let m1 = if b.cusp { self.secant(k, &value) } else { self.tangent(k + 1, &value) };
         let (u2, u3) = (u * u, u * u * u);
-        let w = (2.0 * u3 - 3.0 * u2 + 1.0) * value(a)
-            + (u3 - 2.0 * u2 + u) * h * self.tangent(k, &value)
-            + (3.0 * u2 - 2.0 * u3) * value(b)
-            + (u3 - u2) * h * self.tangent(k + 1, &value);
-        w.max(0.0)
+        (2.0 * u3 - 3.0 * u2 + 1.0) * value(a) + (u3 - 2.0 * u2 + u) * h * m0 + (3.0 * u2 - 2.0 * u3) * value(b) + (u3 - u2) * h * m1
+    }
+
+    /// The turn of the cross-section at `t` in degrees (0 where no point sets one), interpolated like
+    /// the widths.
+    pub fn angle_at(&self, t: f64) -> f64 {
+        if !self.has_angle() {
+            return 0.0;
+        }
+        self.interp_raw(t, |p| p.angle).clamp(-MAX_WIDTH_ANGLE, MAX_WIDTH_ANGLE)
+    }
+
+    /// Whether any point turns the cross-section.
+    pub fn has_angle(&self) -> bool {
+        self.points.iter().any(|p| p.angle != 0.0)
+    }
+
+    /// The join of the span `t` is in (that of the last point at or before it).
+    pub fn join_at(&self, t: f64) -> WidthJoin {
+        self.points.iter().rev().find(|p| p.t <= t).map_or(WidthJoin::Smooth, |p| p.join)
     }
 
     /// Slope of `value` from point `i` to `i + 1` (0 when they share a position).
@@ -409,7 +508,34 @@ impl WidthProfile {
     /// Add a point at `t` as wide on each side as the stroke already is there; returns its index.
     pub fn insert_here(&mut self, t: f64) -> usize {
         let (l, r) = self.sides_at(t);
-        self.insert_point(WidthPoint::from_sides(t, l, r))
+        let mut p = WidthPoint::from_sides(t, l, r);
+        // The new point continues the span it lands in: same turn, same join.
+        p.angle = self.angle_at(t);
+        p.join = self.join_at(t);
+        self.insert_point(p)
+    }
+
+    /// Turn point `i`'s cross-section to `degrees` (kept within the limit). False when there is no such point.
+    pub fn set_angle(&mut self, i: usize, degrees: f64) -> bool {
+        let Some(p) = self.points.get_mut(i) else { return false };
+        if degrees.is_finite() {
+            p.angle = degrees.clamp(-MAX_WIDTH_ANGLE, MAX_WIDTH_ANGLE);
+        }
+        true
+    }
+
+    /// Set how the width goes from point `i` to the next. False when there is no such point.
+    pub fn set_join(&mut self, i: usize, join: WidthJoin) -> bool {
+        let Some(p) = self.points.get_mut(i) else { return false };
+        p.join = join;
+        true
+    }
+
+    /// Make point `i` a corner of the width curve (or smooth again). False when there is no such point.
+    pub fn set_cusp(&mut self, i: usize, cusp: bool) -> bool {
+        let Some(p) = self.points.get_mut(i) else { return false };
+        p.cusp = cusp;
+        true
     }
 
     fn insert_point(&mut self, mut p: WidthPoint) -> usize {
@@ -1664,10 +1790,6 @@ impl Default for ExportSetting {
 
 fn is_true(b: &bool) -> bool {
     *b
-}
-
-fn is_false(b: &bool) -> bool {
-    !*b
 }
 
 fn is_default_quality(q: &u8) -> bool {

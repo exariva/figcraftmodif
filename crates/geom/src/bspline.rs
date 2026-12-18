@@ -12,7 +12,7 @@
 //!
 //! Everything here is a pure function; it never touches the document or the UI.
 #![allow(clippy::indexing_slicing)]
-use kurbo::{BezPath, CubicBez, Point};
+use kurbo::{BezPath, Point};
 
 /// A control point with an optional "fixed" flag (the curve must pass through it).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,14 +40,20 @@ pub fn bspline_path(points: &[ControlPoint], closed: bool) -> BezPath {
     }
     // Split at every fixed point. Each run is an open B-spline of its own; the runs share their
     // end anchors, so the resulting cubic path is continuous and passes through every fixed point.
+    let rotated: Vec<ControlPoint>;
+    let mut points = points;
     let mut cuts: Vec<usize> = Vec::new();
     if closed {
         // No fixed points: the whole curve is one closed run.
-        if !(1..n).any(|i| points[i].fixed) {
+        let Some(k) = points.iter().position(|c| c.fixed) else {
             return closed_bspline(points);
-        }
-        // Otherwise cut at every fixed point except index 0 (the seam is already a cut).
-        cuts.extend((1..n).filter(|i| points[*i].fixed));
+        };
+        // Start at the first fixed point, so the seam is a cut and the last run wraps back to it.
+        let mut r = points[k..].to_vec();
+        r.extend_from_slice(&points[..k]);
+        rotated = r;
+        points = &rotated;
+        cuts.extend((0..n).filter(|i| points[*i].fixed));
         cuts.push(n);
     } else {
         cuts.extend((0..n).filter(|i| points[*i].fixed));
@@ -66,7 +72,7 @@ pub fn bspline_path(points: &[ControlPoint], closed: bool) -> BezPath {
             continue;
         }
         // The run [a..=b] as an open B-spline.
-        let run: Vec<Point> = (a..=b.min(n)).filter_map(|i| points.get(i).map(|c| c.p)).collect();
+        let run: Vec<Point> = (a..=b).filter_map(|i| points.get(i % n).map(|c| c.p)).collect();
         append_open(&mut path, &run, first);
         first = false;
     }
@@ -134,8 +140,8 @@ fn closed_bspline(points: &[ControlPoint]) -> BezPath {
     let n = points.len();
     let mut path = BezPath::new();
     let at = |i: isize| points[i.rem_euclid(n as isize) as usize].p;
-    let first = at(0);
-    path.move_to(first);
+    // The curve starts where the last piece ends: the knot next to the first point, not the point.
+    path.move_to(lerp3(at(-1), at(0), at(1), 1.0, 4.0, 1.0));
     for i in 0..n {
         let (p0, p1, p2, p3) = (at(i as isize - 1), at(i as isize), at(i as isize + 1), at(i as isize + 2));
         let b1 = lerp3(p0, p1, p2, 0.0, 2.0, 1.0);

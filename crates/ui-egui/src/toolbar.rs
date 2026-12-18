@@ -82,21 +82,54 @@ const SHAPE: Group = Group::tools(
         (ToolId::Star, Icon::Star),
         (ToolId::ThreePointRectangle, Icon::ThreePointRectangle),
         (ToolId::ThreePointEllipse, Icon::ThreePointEllipse),
+        (ToolId::Circle, Icon::Circle),
+        (ToolId::Spiral, Icon::Spiral),
     ],
 );
 const TEXT: Group = Group::tools("text", tr_noop("Text"), &[(ToolId::Text, Icon::Text), (ToolId::TextOnPath, Icon::TextOnPath)]);
 const COMMENT: Group = Group::tools("comment", tr_noop("Comment"), &[(ToolId::Comment, Icon::Comment)]);
+const GRADIENT: Group = Group::tools("gradient", tr_noop("Gradient"), &[(ToolId::Gradient, Icon::Gradient)]);
+const TRANSPARENCY: Group = Group::tools("transparency", tr_noop("Transparency"), &[(ToolId::Transparency, Icon::Transparency)]);
 const PEN: Group = Group::tools(
     "pen",
     tr_noop("Drawing tools"),
-    &[(ToolId::Pen, Icon::Pen), (ToolId::Bspline, Icon::Bspline), (ToolId::Pencil, Icon::Pencil), (ToolId::ShapeBuilder, Icon::ShapeBuilder)],
+    &[
+        (ToolId::Pen, Icon::Pen),
+        (ToolId::Bspline, Icon::Bspline),
+        (ToolId::ThreePointArc, Icon::ThreePointArc),
+        (ToolId::TrimCrossings, Icon::Cut),
+        (ToolId::TrimJoin, Icon::TrimJoin),
+        (ToolId::ExtendPath, Icon::ExtendPath),
+        (ToolId::BlockShadow, Icon::BlockShadow),
+        (ToolId::Perspective, Icon::Perspective),
+        (ToolId::SlideAnchor, Icon::SlideAnchor),
+        (ToolId::Polyline, Icon::Polyline),
+        (ToolId::Smear, Icon::Smear),
+        (ToolId::Smudge, Icon::Smudge),
+        (ToolId::Smooth, Icon::Smooth),
+        (ToolId::Twirl, Icon::Twirl),
+        (ToolId::Attract, Icon::Attract),
+        (ToolId::Roughen, Icon::Roughen),
+        (ToolId::Curvature, Icon::Curvature),
+        (ToolId::Pencil, Icon::Pencil),
+        (ToolId::ShapeBuilder, Icon::ShapeBuilder),
+    ],
 );
 
-const GROUPS: &[Group] = &[MOVE, FRAME, SHAPE, PEN, TEXT, COMMENT];
+const GROUPS: &[Group] = &[MOVE, FRAME, SHAPE, PEN, GRADIENT, TRANSPARENCY, TEXT, COMMENT];
 
 /// Developer Mode's toolbar: the design file's, with the Annotation tool after Comment.
-const DEV_GROUPS: &[Group] =
-    &[MOVE, FRAME, SHAPE, PEN, TEXT, COMMENT, Group::tools("annotation", tr_noop("Annotation"), &[(ToolId::Annotation, Icon::Annotate)])];
+const DEV_GROUPS: &[Group] = &[
+    MOVE,
+    FRAME,
+    SHAPE,
+    PEN,
+    GRADIENT,
+    TRANSPARENCY,
+    TEXT,
+    COMMENT,
+    Group::tools("annotation", tr_noop("Annotation"), &[(ToolId::Annotation, Icon::Annotate)]),
+];
 
 /// Draw mode's toolbar: the drawing tools each a button of their own right after Move, one click
 /// apart instead of behind a flyout.
@@ -106,6 +139,8 @@ const DRAW_GROUPS: &[Group] = &[
     Group::tools("draw_pencil", tr_noop("Pencil"), &[(ToolId::Pencil, Icon::Pencil)]),
     FRAME,
     SHAPE,
+    GRADIENT,
+    TRANSPARENCY,
     TEXT,
     COMMENT,
 ];
@@ -226,6 +261,9 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
     }
     ui.set_clip_rect(outer_clip);
     crate::canvas::ink_bar::show(app, ui, rect);
+    crate::canvas::gradient_bar::show(app, ui, rect);
+    crate::canvas::perspective_bar::show(app, ui, rect);
+    crate::canvas::extend_bar::show(app, ui, rect);
     help_button(app, ui, canvas, rect, t);
 }
 
@@ -501,6 +539,7 @@ fn edit_toolbar(app: &mut FigApp, ui: &mut Ui, current: VTool) {
             VTool::Lasso => Icon::Lasso,
             VTool::Cut => Icon::Cut,
             VTool::Eraser => Icon::Eraser,
+            VTool::Extend => Icon::Pen,
             VTool::Width => Icon::VariableWidth,
         };
         let resp = tool_cell(ui, &t, r, ("vtool", tool.id()), icon, active, &tip);

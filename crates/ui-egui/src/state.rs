@@ -15,6 +15,8 @@ pub enum LeftTab {
     Agent,
     /// The downloaded icon libraries (desktop builds).
     Icons,
+    /// The colour swatches: palettes, harmonies and colours from a picture.
+    Swatches,
 }
 
 /// The window's title bar.

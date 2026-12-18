@@ -121,6 +121,8 @@ static ROWS: &[Row] = &[
     pin(Tools, "tool.slice", &["S"], &[]),
     pin(Tools, "file.placeImage", &["Shift+Cmd+K"], &[]),
     pin(Tools, "tool.shapeBuilder", &["Shift+M"], &[]),
+    pin(Tools, "tool.gradient", &["G"], &[]),
+    pin(Tools, "tool.transparency", &["Y"], &[]),
     // Board tools (boards only), on keys no design-file shortcut uses.
     pin(Tools, "tool.sticky", &["Q"], &[]),
     pin(Tools, "tool.shape", &["B"], &[]),

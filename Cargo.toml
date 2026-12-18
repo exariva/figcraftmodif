@@ -19,6 +19,7 @@ craft-vectordrawable = { version = "0.1.0", git = "https://github.com/storytold/
 craft-pdf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "d45308b704a4c60e3538c38294b911ba6fa514f0" }
 # internal
 figcraft-geom = { path = "crates/geom" }
+figcraft-curvature = { path = "crates/curvature" }
 figcraft-color = { path = "crates/color" }
 figcraft-doc = { path = "crates/doc" }
 figcraft-layout = { path = "crates/layout" }
@@ -210,6 +211,11 @@ opt-level = 1
 
 [profile.dev.package.figcraft-plugin]
 opt-level = 1
+
+# The Curvature solvers (S9, Hybrid, Yuksel) are numeric loops that run on every mouse move. They live in
+# their own crate so they can be fully optimised in debug builds without slowing the rest of the engine.
+[profile.dev.package.figcraft-curvature]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

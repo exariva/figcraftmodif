@@ -398,8 +398,14 @@ pub(super) fn stroke_props(v: &Value, sp: &mut StrokeProps) {
         }
     }
     // A variable width: `[t, scale, bias]` points (our extension, written by the `.fig` import).
-    let point =
-        |p: &Value| Some(WidthPoint { t: p.get(0)?.as_f64()?, scale: p.get(1)?.as_f64()?, bias: p.get(2).and_then(Value::as_f64).unwrap_or(0.0) });
+    let point = |p: &Value| {
+        Some(WidthPoint {
+            t: p.get(0)?.as_f64()?,
+            scale: p.get(1)?.as_f64()?,
+            bias: p.get(2).and_then(Value::as_f64).unwrap_or(0.0),
+            ..WidthPoint::new(0.0, 0.0)
+        })
+    };
     let points: Vec<WidthPoint> = list(v, "strokeWidthProfile").iter().take(WidthProfile::MAX_POINTS).filter_map(point).collect();
     if !points.is_empty() {
         sp.width_profile = Some(WidthProfile { points }.sanitized());

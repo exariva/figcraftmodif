@@ -356,7 +356,7 @@ pub fn split_segment(net: &mut VectorNetwork, seg: usize, t: f64) -> Option<usiz
 }
 
 /// Remove vertex `vi` (no segment may use it) and shift higher indices down.
-fn remove_vertex_index(net: &mut VectorNetwork, vi: usize) {
+pub(super) fn remove_vertex_index(net: &mut VectorNetwork, vi: usize) {
     if vi >= net.vertices.len() {
         return;
     }
