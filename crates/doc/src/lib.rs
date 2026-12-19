@@ -1499,3 +1499,5 @@ mod vector_regions_tests;
 mod width_sides_tests;
 #[cfg(test)]
 mod width_tests;
+#[cfg(test)]
+mod width_v2_tests;

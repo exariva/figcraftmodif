@@ -16,6 +16,78 @@ use figcraft_geom::Affine;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// What a transparency gradient fades: the whole layer, only its fill, or only its stroke.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MaskTarget {
+    #[default]
+    All,
+    Fill,
+    Stroke,
+}
+
+impl MaskTarget {
+    /// The three, in the order they are offered.
+    pub const ALL: [MaskTarget; 3] = [MaskTarget::All, MaskTarget::Fill, MaskTarget::Stroke];
+
+    /// The name commands and files use.
+    pub fn id(self) -> &'static str {
+        match self {
+            MaskTarget::All => "all",
+            MaskTarget::Fill => "fill",
+            MaskTarget::Stroke => "stroke",
+        }
+    }
+
+    /// The target called `s` (any case): all (also both), fill, stroke.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "all" | "both" => Some(MaskTarget::All),
+            "fill" => Some(MaskTarget::Fill),
+            "stroke" | "outline" => Some(MaskTarget::Stroke),
+            _ => None,
+        }
+    }
+}
+
+impl Node {
+    /// What transparency gradient `i` fades (the whole layer unless it was set otherwise).
+    pub fn mask_target(&self, i: usize) -> MaskTarget {
+        self.transparency_targets.get(i).copied().unwrap_or_default()
+    }
+
+    /// Set what transparency gradient `i` fades. The list stays as short as it can: trailing "all"s go.
+    pub fn set_mask_target(&mut self, i: usize, target: MaskTarget) {
+        if self.transparency_targets.len() <= i {
+            if target == MaskTarget::All {
+                return;
+            }
+            self.transparency_targets.resize(i + 1, MaskTarget::All);
+        }
+        self.transparency_targets[i] = target;
+        while self.transparency_targets.last() == Some(&MaskTarget::All) {
+            self.transparency_targets.pop();
+        }
+    }
+
+    /// Take transparency gradient `i` away, with its target (`None` when there is no such one).
+    pub fn remove_mask(&mut self, i: usize) -> Option<figcraft_color::Gradient> {
+        if i >= self.transparency.len() {
+            return None;
+        }
+        if i < self.transparency_targets.len() {
+            self.transparency_targets.remove(i);
+        }
+        Some(self.transparency.remove(i))
+    }
+
+    /// Whether some transparency gradient fades only the fill or only the stroke (the layer is then
+    /// drawn in parts).
+    pub fn splits_mask(&self) -> bool {
+        self.transparency_targets.iter().any(|t| *t != MaskTarget::All)
+    }
+}
+
 /// Boolean operation of a boolean group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -486,6 +558,9 @@ pub struct Node {
     /// Non-destructive transparency gradients applied over the layer's rendered alpha.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transparency: Vec<figcraft_color::Gradient>,
+    /// What each transparency gradient fades, by index (a missing one fades the whole layer).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transparency_targets: Vec<MaskTarget>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub strokes: Vec<Paint>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -771,6 +846,7 @@ impl Node {
             height: height.max(0.0),
             fills,
             transparency: Vec::new(),
+            transparency_targets: Vec::new(),
             strokes,
             stroke,
             effects: Vec::new(),

@@ -2,12 +2,13 @@
 //! path selected last, as TraceDraw's Object > Fit Objects to Path does. The placement maths is
 //! `figcraft_geom::fit_path`; this file reads the layers, applies the places and makes the copies.
 //!
-//! Step 1 is apply only: one undo step, no preview and no live link to the path (TraceDraw's Live).
-//! The objects keep their parents and their stacking; a copy sits right above its original.
+//! Apply is one undo step; [`preview`] gives the boxes the panel draws as dashed outlines. There is
+//! no live link to the path yet (TraceDraw's Live). The objects keep their parents and their
+//! stacking; a copy sits right above its original.
 
 use figcraft_doc::{Document, NodeId, NodeKind};
 use figcraft_geom::fit_path::{Item, MAX_PLACED, Place, Settings, layout};
-use figcraft_geom::{Affine, BezPath, Point, Rect, Shape};
+use figcraft_geom::{Affine, BezPath, Point, Rect};
 use serde_json::{Value, json};
 
 use super::CommandSpec;
@@ -16,6 +17,8 @@ use crate::vectoredit::ensure_vector;
 use crate::{Result, Session, bad, spec};
 
 const NAME: &str = "object.fitToPath";
+/// With more objects than this the panel draws no preview (Apply still works).
+pub const PREVIEW_LIMIT: usize = 200;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![spec!(
@@ -36,7 +39,8 @@ fn corners(doc: &Document, id: NodeId) -> Option<[Point; 4]> {
 }
 
 fn bounds(pts: &[Point]) -> Rect {
-    pts.iter().fold(Rect::from_points(pts[0], pts[0]), |r, p| r.union_pt(*p))
+    let first = pts.first().copied().unwrap_or(Point::ORIGIN);
+    pts.iter().fold(Rect::from_points(first, first), |r, p| r.union_pt(*p))
 }
 
 /// What the maths needs to know about one object.
@@ -44,8 +48,8 @@ fn item_of(doc: &Document, id: NodeId) -> Option<Item> {
     let pts = corners(doc, id)?;
     let b = bounds(&pts);
     let centre = b.center();
-    let [a, bb, ..] = doc.world_transform(id).as_coeffs();
-    let init = bb.atan2(a);
+    let [a, c, ..] = doc.world_transform(id).as_coeffs();
+    let init = c.atan2(a);
     let back = Affine::rotate_about(-init, centre);
     let turned: Vec<Point> = pts.iter().map(|p| back * *p).collect();
     let t = bounds(&turned);
@@ -58,7 +62,7 @@ fn outline(doc: &Document, id: NodeId) -> Result<BezPath> {
     ensure_vector(&mut scratch, id).map_err(|_| bad(NAME, "the last selected layer must be a path or a shape"))?;
     let world = scratch.world_transform(id);
     match scratch.node(id).map(|n| &n.kind) {
-        Some(NodeKind::Vector { network }) => Ok((world * network.stroke_path()).to_path(0.1)),
+        Some(NodeKind::Vector { network }) => Ok(world * network.stroke_path()),
         _ => Err(bad(NAME, "the last selected layer must be a path or a shape")),
     }
 }
@@ -66,6 +70,64 @@ fn outline(doc: &Document, id: NodeId) -> Result<BezPath> {
 /// The move that puts a place's object where it goes: turned back, turned, then carried over.
 fn move_of(pl: &Place) -> Affine {
     Affine::translate(pl.target - pl.reference) * Affine::rotate_about(pl.turn, pl.reference) * Affine::rotate_about(pl.turn_back, pl.centre)
+}
+
+/// The objects to place (the layers but the last, those that can move) and the path (the last).
+fn split(doc: &Document, ids: &[NodeId]) -> Result<(Vec<NodeId>, NodeId)> {
+    let Some((path, objects)) = ids.split_last() else { return Err(bad(NAME, "select the objects, then the path last")) };
+    // Hidden and locked layers, and the path itself, are left alone.
+    let objects: Vec<NodeId> = objects.iter().copied().filter(|id| id != path && doc.node(*id).is_some_and(|n| n.visible && !n.locked && n.parent.is_some())).collect();
+    if objects.is_empty() {
+        return Err(bad(NAME, "select the objects to place, then the path last"));
+    }
+    if objects.len() > MAX_PLACED {
+        return Err(bad(NAME, format!("at most {MAX_PLACED} objects at once")));
+    }
+    Ok((objects, *path))
+}
+
+/// Where every object goes, given the layers selected (the path last).
+fn plan(doc: &Document, ids: &[NodeId], settings: &Settings) -> Result<(Vec<NodeId>, Vec<Place>)> {
+    let (objects, path) = split(doc, ids)?;
+    let route = outline(doc, path)?;
+    let items: Vec<Item> = objects.iter().filter_map(|id| item_of(doc, *id)).collect();
+    if items.len() != objects.len() {
+        return Err(bad(NAME, "an object has no box"));
+    }
+    let places = layout(&route, &items, settings);
+    if places.is_empty() {
+        return Err(bad(NAME, "the path has no length"));
+    }
+    Ok((objects, places))
+}
+
+/// What the panel says about a selection (the objects, then the path last): how many objects and what
+/// kind the path is. `None` when it cannot be fitted.
+pub fn summary(doc: &Document, ids: &[NodeId]) -> Option<(usize, &'static str)> {
+    let (objects, path) = split(doc, ids).ok()?;
+    let kind = match &doc.node(path)?.kind {
+        NodeKind::Vector { .. } => "path",
+        _ => "shape",
+    };
+    Some((objects.len(), kind))
+}
+
+/// The boxes (page space) the objects and copies would have after the fit: what the panel draws as dashed
+/// outlines. Empty when it cannot be fitted or there are more than [`PREVIEW_LIMIT`] places.
+pub fn preview(doc: &Document, ids: &[NodeId], settings: &Settings) -> Vec<[Point; 4]> {
+    let Ok((objects, places)) = plan(doc, ids, settings) else { return Vec::new() };
+    if places.len() > PREVIEW_LIMIT {
+        return Vec::new();
+    }
+    places
+        .iter()
+        .filter_map(|pl| {
+            let src = *objects.get(pl.item)?;
+            let m = move_of(pl);
+            let c = corners(doc, src)?;
+            Some(c.map(|p| m * p))
+        })
+        .collect()
 }
 
 /// Put layer `id` through `m` in page space.
@@ -86,40 +148,16 @@ fn copy_of(doc: &mut Document, src: NodeId) -> Result<NodeId> {
 
 fn fit_to_path(s: &mut Session, p: &Value) -> Result<Value> {
     let settings: Settings = serde_json::from_value(p.get("settings").cloned().unwrap_or_else(|| json!({}))).map_err(|e| bad(NAME, e.to_string()))?;
-    let mut ids: Vec<NodeId> = match p.get("ids").and_then(Value::as_array) {
+    let ids: Vec<NodeId> = match p.get("ids").and_then(Value::as_array) {
         Some(list) => list.iter().filter_map(id_of).collect(),
         None => s.selection(),
     };
-    let Some(path) = ids.pop() else { return Err(bad(NAME, "select the objects, then the path last")) };
-    ids.retain(|id| *id != path);
-    {
-        let doc = s.doc()?;
-        // Hidden and locked layers are left alone.
-        ids.retain(|id| doc.node(*id).is_some_and(|n| n.visible && !n.locked && n.parent.is_some()));
-    }
-    if ids.is_empty() {
-        return Err(bad(NAME, "select the objects to place, then the path last"));
-    }
-    if ids.len() > MAX_PLACED {
-        return Err(bad(NAME, format!("at most {MAX_PLACED} objects at once")));
-    }
-    let places = {
-        let doc = s.doc()?;
-        let route = outline(doc, path)?;
-        let items: Vec<Item> = ids.iter().filter_map(|id| item_of(doc, *id)).collect();
-        if items.len() != ids.len() {
-            return Err(bad(NAME, "an object has no box"));
-        }
-        layout(&route, &items, &settings)
-    };
-    if places.is_empty() {
-        return Err(bad(NAME, "the path has no length"));
-    }
-    let n = ids.len();
+    let (objects, places) = plan(s.doc()?, &ids, &settings)?;
+    let n = objects.len();
     let mut placed = Vec::with_capacity(places.len());
     let doc = s.doc_mut()?;
     for (k, pl) in places.iter().enumerate() {
-        let src = *ids.get(pl.item).ok_or_else(|| bad(NAME, "no such object"))?;
+        let src = *objects.get(pl.item).ok_or_else(|| bad(NAME, "no such object"))?;
         // The first n places use the originals, unless they are to stay where they are.
         let id = if k < n && !settings.keep_originals { src } else { copy_of(doc, src)? };
         apply_move(doc, id, move_of(pl))?;

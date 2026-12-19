@@ -34,7 +34,8 @@ impl Session {
         let Gesture::ShadowDrag { id, start, mut moved } = std::mem::take(&mut self.tool.gesture) else { return Ok(()) };
         moved |= (ev.p() - start).hypot() * ev.zoom.max(1e-6) >= SLOP_PX;
         if moved {
-            self.tool.overlay.lasso = vec![[start.x, start.y], [ev.x, ev.y]];
+            let end = self.shadow_snap(Some(id), start, ev.p(), ev);
+            self.tool.overlay.lasso = vec![[start.x, start.y], [end.x, end.y]];
         }
         self.tool.gesture = Gesture::ShadowDrag { id, start, moved };
         Ok(())
@@ -42,7 +43,9 @@ impl Session {
 
     pub(super) fn shadow_up(&mut self, id: figcraft_doc::NodeId, start: Point, moved: bool, ev: &PointerEvent) -> Result<()> {
         self.tool.overlay.lasso.clear();
-        let v = ev.p() - start;
+        let end = self.shadow_snap(Some(id), start, ev.p(), ev);
+        self.tool.overlay.guides.clear();
+        let v = end - start;
         if !moved || v.hypot() * ev.zoom.max(1e-6) < SLOP_PX {
             return Ok(());
         }

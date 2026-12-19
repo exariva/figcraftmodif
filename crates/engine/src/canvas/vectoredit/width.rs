@@ -9,8 +9,12 @@
 //!
 //! The points live in the stroke's [`WidthProfile`] and apply to every subpath (positions are
 //! fractions of each subpath's length).
+//!
+//! **Turning (v2):** the selected point has a rotate knob beyond its right handle: dragging it turns
+//! the cross-section (Shift: 15 degree steps, Ctrl/Cmd: whole degrees). Angle, join and cusp of a
+//! point are also set by `vector.edit.widthPoint`, and `vector.edit.widthClear` removes them all.
 
-use figcraft_doc::{Document, NodeId, WidthProfile, WidthSide};
+use figcraft_doc::{Document, NodeId, WidthJoin, WidthProfile, WidthSide};
 use figcraft_geom::{Point, Vec2};
 use figcraft_pathops::width::{Polyline, nearest, polylines};
 use serde::Serialize;
@@ -26,6 +30,8 @@ use crate::{Result, Session, bad, spec};
 const HANDLE_MIN_PX: f64 = 8.0;
 /// Pointer tolerance (screen pixels).
 const TOL_PX: f64 = 6.0;
+/// The rotate knob sits this far (screen pixels) beyond the right width handle.
+const ROTATE_PX: f64 = 22.0;
 
 /// What the pointer is over with the Variable width tool.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -35,6 +41,8 @@ pub enum WHit {
     Point { index: usize },
     /// One of a width point's handles (drag sets its width; with Alt, that side's only).
     Handle { index: usize, side: WidthSide },
+    /// The rotate knob of the selected width point (drag turns its cross-section).
+    Rotate { index: usize },
     /// The path between points (drag adds a point there); `t` is the position along it and `side`
     /// the side of the path the pointer is on.
     Path { t: f64, side: WidthSide },
@@ -52,6 +60,10 @@ pub struct WidthHandle {
     pub width: f64,
     /// Whether the two sides differ.
     pub one_sided: bool,
+    /// How far the cross-section is turned (degrees, 0 = square to the path).
+    pub angle: f64,
+    /// The rotate knob, beyond the right handle on the same line.
+    pub rotate: [f64; 2],
 }
 
 /// An in-progress Variable width gesture.
@@ -61,6 +73,8 @@ pub(crate) enum WidthGesture {
     Slide { index: usize, moved: bool },
     /// Set the width of point `index`; `added` = the gesture added it at `t`.
     Size { index: usize, added: Option<f64>, moved: bool, side: WidthSide },
+    /// Turn point `index`'s cross-section.
+    Turn { index: usize, moved: bool },
 }
 
 /// The edited node's stroke path flattened (local coordinates) with its weight and profile.
@@ -76,30 +90,36 @@ fn stroked(doc: &Document, id: NodeId) -> Option<Stroked> {
     Some(Stroked { lines: polylines(&path)?, weight: n.stroke.weight, profile: n.stroke.profile().cloned() })
 }
 
-/// Width handles for `(index, t, (left, right) side scales)` on every subpath, as drawn at `zoom`
-/// (page coordinates).
-fn handles(doc: &Document, id: NodeId, st: &Stroked, pts: impl Iterator<Item = (usize, f64, (f64, f64))> + Clone, zoom: f64) -> Vec<WidthHandle> {
+/// Width handles for `(index, t, (left, right) side scales, angle)` on every subpath, as drawn at
+/// `zoom` (page coordinates). The handles lie along the cross-section, turned by its angle.
+fn handles(doc: &Document, id: NodeId, st: &Stroked, pts: impl Iterator<Item = (usize, f64, (f64, f64), f64)> + Clone, zoom: f64) -> Vec<WidthHandle> {
     let w = doc.world_transform(id);
     let min = HANDLE_MIN_PX / zoom.max(1e-6);
     let mut out = Vec::new();
     for line in &st.lines {
-        for (index, t, (left, right)) in pts.clone() {
+        for (index, t, (left, right), angle) in pts.clone() {
             let Some((at, n)) = line.at(t) else { continue };
             let (hl, hr) = (0.5 * st.weight * left, 0.5 * st.weight * right);
+            // The cross-section: the normal turned clockwise by `angle` (towards minus the direction).
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let rn = n * cos - Vec2::new(n.y, -n.x) * sin;
             let c = w * at;
-            let dir = w * (at + n) - c;
+            let dir = w * (at + rn) - c;
             let dir = if dir.hypot() > 1e-12 { dir / dir.hypot() } else { Vec2::new(0.0, 1.0) };
+            let reach_of = |half: f64| ((w * (at + rn * half)) - c).hypot().max(min);
             let side = |half: f64, s: f64| {
-                let reach = ((w * (at + n * half)) - c).hypot().max(min);
-                let q = c + dir * (reach * s);
+                let q = c + dir * (reach_of(half) * s);
                 [q.x, q.y]
             };
+            let knob = c + dir * (reach_of(hr) + ROTATE_PX / zoom.max(1e-6));
             out.push(WidthHandle {
                 index,
                 at: [c.x, c.y],
                 sides: [side(hr, 1.0), side(hl, -1.0)],
                 width: hl + hr,
                 one_sided: (left - right).abs() > 1e-9,
+                angle,
+                rotate: [knob.x, knob.y],
             });
         }
     }
@@ -110,14 +130,15 @@ fn handles(doc: &Document, id: NodeId, st: &Stroked, pts: impl Iterator<Item = (
 pub fn width_handles(doc: &Document, ve: &super::VectorEdit, zoom: f64) -> Vec<WidthHandle> {
     let Some(st) = stroked(doc, ve.id) else { return vec![] };
     let Some(profile) = st.profile.clone() else { return vec![] };
-    handles(doc, ve.id, &st, profile.points.iter().enumerate().map(|(i, p)| (i, p.t, p.sides())), zoom)
+    handles(doc, ve.id, &st, profile.points.iter().enumerate().map(|(i, p)| (i, p.t, p.sides(), p.angle)), zoom)
 }
 
 /// Where a width point added at `t` would go, with the width there (the hover preview).
 pub fn width_preview(doc: &Document, ve: &super::VectorEdit, t: f64, zoom: f64) -> Vec<WidthHandle> {
     let Some(st) = stroked(doc, ve.id) else { return vec![] };
     let sides = st.profile.as_ref().map_or((1.0, 1.0), |p| p.sides_at(t));
-    handles(doc, ve.id, &st, std::iter::once((usize::MAX, t, sides)), zoom)
+    let angle = st.profile.as_ref().map_or(0.0, |p| p.angle_at(t));
+    handles(doc, ve.id, &st, std::iter::once((usize::MAX, t, sides, angle)), zoom)
 }
 
 /// Hit test the Variable width tool at page point `p`: handles, then points, then the path.
@@ -128,6 +149,12 @@ pub fn width_hit(doc: &Document, ve: &super::VectorEdit, p: Point, zoom: f64) ->
     let best = |pick: &dyn Fn(&WidthHandle) -> f64| {
         handles.iter().map(|h| (h.index, pick(h))).filter(|(_, d)| *d <= tol).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
     };
+    // The selected point's rotate knob comes first (it sits beyond that point's handles).
+    if let Some(sel) = ve.width_point
+        && handles.iter().any(|h| h.index == sel && near(h.rotate) <= tol)
+    {
+        return Some(WHit::Rotate { index: sel });
+    }
     if let Some(index) = best(&|h| near(h.sides[0]).min(near(h.sides[1]))) {
         // The nearer of its handles (across subpaths).
         let d = |k: usize| handles.iter().filter(|h| h.index == index).map(|h| near(h.sides[k])).fold(f64::INFINITY, f64::min);

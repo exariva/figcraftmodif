@@ -17,6 +17,7 @@ pub mod layout;
 pub mod library;
 pub mod lists;
 pub mod page;
+pub mod fit_path;
 pub mod perspective;
 pub mod props;
 pub mod proto;
@@ -91,6 +92,7 @@ fn registry() -> &'static Registry {
         list.extend(contour::specs());
         list.extend(block_shadow::specs());
         list.extend(perspective::specs());
+        list.extend(fit_path::specs());
         list.extend(generate::specs());
         list.extend(trim_join::specs());
         list.extend(extend_tool::specs());

@@ -264,6 +264,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Vector", "Perspective", "vector.perspective"),
     m!("Vector", "Reset perspective", "vector.perspectiveReset"),
     m!("Vector", "Release perspective", "vector.perspectiveRelease"),
+    m!("Vector", "Fit objects to path", "object.fitToPath"),
     m!("Vector", "Contour", "vector.contour"),
     m!("Vector", "Block shadow", "vector.blockShadow"),
     m!("Vector", "Break block shadow apart", "vector.blockShadowBreak"),

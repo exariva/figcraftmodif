@@ -531,7 +531,12 @@ impl Session {
                 } else if handle == crate::shape_handles::ShapeHandle::ContourOffset {
                     self.preview(|doc, _| crate::cmd::contour::drag_handle(doc, id, ev.p()))?;
                 } else if handle == crate::shape_handles::ShapeHandle::BlockShadow {
-                    self.preview(|doc, _| crate::cmd::block_shadow::drag_handle(doc, id, ev.p()))?;
+                    let anchor = crate::cmd::block_shadow::handle(&doc, id).map(|h| h.anchor);
+                    let end = match anchor {
+                        Some(a) => self.shadow_snap(Some(id), a, ev.p(), ev),
+                        None => ev.p(),
+                    };
+                    self.preview(|doc, _| crate::cmd::block_shadow::drag_handle(doc, id, end))?;
                 } else if let Some(props) = crate::shape_handles::drag(&doc, id, handle, ev.p(), ev.alt) {
                     self.preview(|doc, _| crate::cmd::props::apply("node.set", doc, id, &props))?;
                 }

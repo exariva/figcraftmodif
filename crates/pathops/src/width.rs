@@ -183,6 +183,95 @@ fn outline_piece(path: &mut BezPath, pts: &[Point], hw: &[Half], closed: bool, s
     push_contour(path, ring);
 }
 
+/// The straight pieces of an offset polyline through `pts` with half-widths `hw` (pieces of no
+/// length dropped).
+fn make_segs(pts: &[Point], hw: &[Half]) -> Vec<Seg> {
+    pts.windows(2)
+        .zip(hw.windows(2))
+        .filter_map(|(p, h)| {
+            let (a, b) = (p[0], p[1]);
+            let len = (b - a).hypot();
+            (len > 1e-9).then(|| {
+                let d = (b - a) / len;
+                Seg { a, b, ha: h[0], hb: h[1], d, n: d.turn_90() }
+            })
+        })
+        .collect()
+}
+
+/// The point `s` along a sampled polyline (`lens`: the length at each point). A closed one wraps; an
+/// open one carries on along its first or last piece past its ends, so a cross-section turned at the
+/// end still has both its edge points.
+fn point_along(pts: &[Point], lens: &[f64], s: f64, closed: bool) -> Point {
+    let total = lens.last().copied().unwrap_or(0.0);
+    let s = if closed && total > 1e-12 { s.rem_euclid(total) } else { s };
+    let dir = |it: &mut dyn Iterator<Item = (Point, Point)>| it.find_map(|(a, b)| ((b - a).hypot() > 1e-9).then(|| (b - a).normalize()));
+    if s <= 0.0 {
+        let d = dir(&mut pts.windows(2).map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
+        return pts.first().copied().unwrap_or(Point::ORIGIN) + d * s;
+    }
+    if s >= total {
+        let d = dir(&mut pts.windows(2).rev().map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
+        return pts.last().copied().unwrap_or(Point::ORIGIN) + d * (s - total);
+    }
+    let k = lens.partition_point(|&l| l <= s).clamp(1, lens.len().saturating_sub(1).max(1));
+    let (Some(&a), Some(&b), Some(&la), Some(&lb)) = (pts.get(k - 1), pts.get(k), lens.get(k - 1), lens.get(k)) else {
+        return pts.last().copied().unwrap_or(Point::ORIGIN);
+    };
+    a.lerp(b, if lb - la > 1e-12 { (s - la) / (lb - la) } else { 0.0 })
+}
+
+/// A cap between the end points `from` and `to` of the two sides (`from` is where the ring is, `to`
+/// where it goes on): the cap of an end whose cross-section is turned, so it is not square to the path.
+fn turned_cap(out: &mut Vec<Point>, from: Option<Point>, to: Option<Point>, kind: StrokeCap) {
+    let (Some(f), Some(t)) = (from, to) else { return };
+    let v = f - t;
+    let len = v.hypot();
+    if len <= 1e-9 {
+        return;
+    }
+    let n = v / len;
+    cap(out, f.midpoint(t), Vec2::new(n.y, -n.x), len / 2.0, len / 2.0, kind);
+}
+
+/// [`outline_piece`] for a profile with angles. A cross-section turned by `a` puts its edge points at
+/// `p + h*(n*cos a - d*sin a)` and `p - h*(n*cos a - d*sin a)`, so each side is its own offset polyline:
+/// the centre sampled `h*sin a` further along or back, offset by `h*cos a`. The turn is `profile`'s
+/// angle at each sample (`lens / total`). Ends are cut along the turned line.
+fn outline_piece_turned(path: &mut BezPath, pts: &[Point], lens: &[f64], hw: &[Half], profile: &WidthProfile, closed: bool, style: Style) {
+    let total = lens.last().copied().unwrap_or(0.0);
+    if total <= 1e-9 || pts.len() < 2 {
+        return outline_piece(path, pts, hw, closed, style);
+    }
+    let (mut plus, mut minus): (Vec<Point>, Vec<Point>) = (Vec::with_capacity(pts.len()), Vec::with_capacity(pts.len()));
+    let (mut hp, mut hm): (Vec<Half>, Vec<Half>) = (Vec::with_capacity(pts.len()), Vec::with_capacity(pts.len()));
+    for (s, h) in lens.iter().zip(hw) {
+        let (sin, cos) = profile.angle_at(s / total).to_radians().sin_cos();
+        plus.push(point_along(pts, lens, s - h[0] * sin, closed));
+        minus.push(point_along(pts, lens, s + h[1] * sin, closed));
+        hp.push([h[0] * cos; 2]);
+        hm.push([h[1] * cos; 2]);
+    }
+    let (sp, sm) = (make_segs(&plus, &hp), make_segs(&minus, &hm));
+    if sp.is_empty() || sm.is_empty() {
+        return outline_piece(path, pts, hw, closed, style);
+    }
+    let left = side(&sp, 1.0, closed, style);
+    let right = side(&sm, -1.0, closed, style);
+    if closed {
+        push_contour(path, left);
+        push_contour(path, right.into_iter().rev());
+        return;
+    }
+    let (left_first, left_last) = (left.first().copied(), left.last().copied());
+    let (right_first, right_last) = (right.first().copied(), right.last().copied());
+    let mut ring = left;
+    turned_cap(&mut ring, left_last, right_last, style.cap_end);
+    ring.extend(right.into_iter().rev());
+    turned_cap(&mut ring, right_first, left_first, style.cap_start);
+    push_contour(path, ring);
+}
+
 /// Split a sampled polyline into dashes (`pattern` alternates dash and gap lengths), `offset` into
 /// the pattern at its start.
 fn dashes(pts: &[Point], hw: &[Half], pattern: &[f64], offset: f64) -> Vec<(Vec<Point>, Vec<Half>)> {
@@ -334,6 +423,7 @@ pub fn variable_outline(path: &BezPath, width: f64, props: &StrokeProps, profile
                     outline_piece(&mut out, &p, &h, false, style);
                 }
             }
+            _ if profile.has_angle() => outline_piece_turned(&mut out, &pts, &lens, &hw, &profile, line.closed, style),
             _ => outline_piece(&mut out, &pts, &hw, line.closed, style),
         }
     }

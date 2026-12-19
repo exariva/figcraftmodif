@@ -38,6 +38,7 @@ mod pen;
 mod perspective_tool;
 mod point_tools;
 mod pointer;
+mod shadow_snap;
 mod shadow_tool;
 mod slide_anchor;
 mod snap_draw;

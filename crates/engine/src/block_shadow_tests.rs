@@ -196,3 +196,27 @@ fn the_panel_reads_the_saved_settings_and_reset_takes_the_shadow_away() {
     s.execute("vector.blockShadowClear", &json!({"ids": [g]})).unwrap();
     assert!(crate::cmd::block_shadow::settings_of(s.doc().unwrap(), g).is_none(), "the group is gone");
 }
+
+#[test]
+fn shift_puts_the_shadow_direction_on_a_15_degree_step() {
+    use crate::{PointerEvent, PointerKind};
+    let mut s = Session::new();
+    let r = square(&mut s);
+    s.execute("tool.blockShadow", &json!({})).unwrap();
+    let mut at = |s: &mut Session, k, x: f64, y: f64, shift: bool| {
+        let mut ev = PointerEvent::at(k, x, y, 1.0);
+        ev.shift = shift;
+        s.pointer(&ev).unwrap()
+    };
+    // Up and right, a little off 15 degrees: Shift lands it on a 15 degree step, depth kept.
+    at(&mut s, PointerKind::Down, 110.0, 110.0, false);
+    at(&mut s, PointerKind::Move, 130.0, 100.0, true);
+    at(&mut s, PointerKind::Move, 150.0, 95.0, true);
+    at(&mut s, PointerKind::Up, 150.0, 95.0, true);
+    let doc = s.doc().unwrap();
+    let g = doc.node(r).unwrap().parent.unwrap();
+    let (depth, angle, _, _) = crate::cmd::block_shadow::settings_of(doc, g).expect("a shadow");
+    let step = (angle / 15.0).round() * 15.0;
+    assert!((angle - step).abs() < 0.01, "angle {angle} is not a multiple of 15");
+    assert!((depth - (40.0f64.hypot(15.0))).abs() < 0.5, "depth {depth}");
+}

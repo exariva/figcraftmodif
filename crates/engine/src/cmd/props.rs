@@ -4,7 +4,7 @@ use figcraft_color::{Color, Paint};
 use figcraft_doc::{
     AutoLayout, Brush, ChildLayout, DecorationStyle, DevStatus, Document, Effect, GridTrack, LayoutMode, LetterSpacing, LineHeight, ListStyle,
     MAX_LIST_INDENT, MaskType, Node, NodeId, NodeKind, Sizing, StrokeCap, StrokeProps, TextAutoResize, TextCase, TextData, TextDecoration,
-    TextPosition, WidthPoint, WidthPreset, WidthProfile, style_weight, valid_axis_tag, valid_feature_tag,
+    TextPosition, WidthJoin, WidthPoint, WidthPreset, WidthProfile, style_weight, valid_axis_tag, valid_feature_tag,
 };
 use figcraft_geom::{Affine, Point};
 use serde_json::{Map, Value, json};
@@ -264,10 +264,16 @@ pub fn width_profile_of(v: &Value) -> Option<Option<WidthProfile>> {
                     },
                     Value::Object(o) => {
                         let t = num(o.get("t"))?;
-                        match (num(o.get("left")), num(o.get("right"))) {
-                            (Some(l), Some(r)) => Some(WidthPoint::from_sides(t, l, r)),
-                            _ => Some(WidthPoint::new(t, num(o.get("scale").or_else(|| o.get("width")))?)),
+                        let mut point = match (num(o.get("left")), num(o.get("right"))) {
+                            (Some(l), Some(r)) => WidthPoint::from_sides(t, l, r),
+                            _ => WidthPoint::new(t, num(o.get("scale").or_else(|| o.get("width")))?),
+                        };
+                        point.angle = num(o.get("angle")).unwrap_or(0.0);
+                        if let Some(j) = o.get("join").and_then(Value::as_str) {
+                            point.join = WidthJoin::from_id(j)?;
                         }
+                        point.cusp = o.get("cusp").and_then(Value::as_bool).unwrap_or(false);
+                        Some(point)
                     }
                     _ => None,
                 })
@@ -280,8 +286,23 @@ pub fn width_profile_of(v: &Value) -> Option<Option<WidthProfile>> {
 }
 
 /// A width point as [`width_profile_of`] reads it back: `[t, scale]`, or `[t, left, right]` when
-/// its sides differ.
+/// its sides differ, or `{t, left, right, angle, join, cusp}` (only the fields that are set) when it
+/// has an angle, a join other than smooth or a cusp.
 pub fn width_point_json(p: &WidthPoint) -> Value {
+    if p.angle != 0.0 || p.join != WidthJoin::Smooth || p.cusp {
+        let (l, r) = p.sides();
+        let mut o = json!({"t": p.t, "left": l, "right": r});
+        if p.angle != 0.0 {
+            o["angle"] = json!(p.angle);
+        }
+        if p.join != WidthJoin::Smooth {
+            o["join"] = json!(p.join.id());
+        }
+        if p.cusp {
+            o["cusp"] = json!(true);
+        }
+        return o;
+    }
     if p.symmetric() {
         json!([p.t, p.scale])
     } else {
