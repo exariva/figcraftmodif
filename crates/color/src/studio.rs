@@ -188,6 +188,12 @@ pub fn generate(slots: &[Slot], rule: Rule, style: Style, seed: u64) -> Vec<Colo
     let (l_lo, l_hi) = style.lightness();
     let (c_lo, c_hi) = style.chroma();
     let offsets = rule.offsets();
+    // Shades are one hue exactly, monochromatic a hair off it; the other rules wobble a few degrees.
+    let jitter = match rule {
+        Rule::Shades => 0.0,
+        Rule::Monochromatic => 2.0,
+        _ => 5.0,
+    };
     let mut free_index = 0usize;
     slots
         .iter()
@@ -199,7 +205,7 @@ pub fn generate(slots: &[Slot], rule: Rule, style: Style, seed: u64) -> Vec<Colo
             let t = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.5 };
             let hue = match rule {
                 Rule::Free => rng.between(0.0, 360.0),
-                _ => base_hue + offsets[free_index % offsets.len()] + rng.between(-5.0, 5.0),
+                _ => base_hue + offsets[free_index % offsets.len()] + rng.between(-jitter, jitter),
             };
             free_index += 1;
             let l = match (rule, style) {

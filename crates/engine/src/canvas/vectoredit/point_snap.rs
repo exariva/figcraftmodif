@@ -46,6 +46,11 @@ pub fn targets_moving(
         t.add_point(*p);
     }
     budget = budget.saturating_sub(extra.len());
+    // Quadrants, centres and crossings (the modes of `tools::snap_modes`; nodes and midpoints are below).
+    for p in crate::tools::snap_modes::points(doc, page, edited.as_slice(), false).into_iter().take(budget) {
+        t.add_point(p);
+        budget = budget.saturating_sub(1);
+    }
     if let Some(id) = edited {
         add_vector(doc, id, &moving.iter().copied().collect(), &mut t, &mut budget);
     }
@@ -79,12 +84,13 @@ fn visible_vectors(doc: &Document, page: NodeId) -> Vec<NodeId> {
 fn add_vector(doc: &Document, id: NodeId, skip: &BTreeSet<usize>, t: &mut Targets, budget: &mut usize) {
     let Some(net) = super::network(doc, id) else { return };
     let w = doc.world_transform(id);
-    let points = net.vertices.iter().enumerate().filter(|(i, _)| !skip.contains(i)).map(|(_, v)| w * v.point());
+    use crate::tools::snap_modes::{Mode, is_on};
+    let points = net.vertices.iter().enumerate().filter(|(i, _)| is_on(Mode::Node) && !skip.contains(i)).map(|(_, v)| w * v.point());
     let mids = net
         .segments
         .iter()
         .enumerate()
-        .filter(|(_, s)| !skip.contains(&s.a) && !skip.contains(&s.b))
+        .filter(|(_, s)| is_on(Mode::Midpoint) && !skip.contains(&s.a) && !skip.contains(&s.b))
         .filter_map(|(si, _)| Some(w * net.cubic(si)?.eval(0.5)));
     for p in points.chain(mids).filter(|p| p.x.is_finite() && p.y.is_finite()) {
         if *budget == 0 {

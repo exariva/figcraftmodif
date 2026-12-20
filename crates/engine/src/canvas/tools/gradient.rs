@@ -83,12 +83,16 @@ fn line_param(a: Point, b: Point, p: Point) -> Option<(f64, f64)> {
 
 fn write_gradient(s: &mut Session, id: NodeId, fills: bool, index: usize, g: Gradient) -> Result<()> {
     if s.tool.tool == ToolId::Transparency {
+        let target = s.tool.gradient.mask_target;
         let doc = s.doc_mut()?;
         let n = doc.get_mut(id)?;
         if index < n.transparency.len() {
             n.transparency[index] = g;
         } else {
+            // A new mask fades what the tool is set to fade.
             n.transparency.push(g);
+            let last = n.transparency.len() - 1;
+            n.set_mask_target(last, target);
         }
         if let Ok(ds) = s.ds_mut() {
             ds.revision += 1;
@@ -219,6 +223,34 @@ fn hit_active(doc: &Document, id: NodeId, g: &Gradient, p: Point, zoom: f64) -> 
 }
 
 impl Session {
+    /// What the Transparency tool's mask fades: the target of the mask being edited, or the one a new mask
+    /// will get when there is none.
+    pub fn transparency_target(&self) -> figcraft_doc::MaskTarget {
+        if self.tool.tool == ToolId::Transparency
+            && let Some((id, _, idx, _)) = self.active_gradient()
+            && let Some(n) = self.doc().ok().and_then(|d| d.node(id))
+        {
+            return n.mask_target(idx);
+        }
+        self.tool.gradient.mask_target
+    }
+
+    /// Choose what the Transparency tool's mask fades: the whole layer, only its fill, or only its stroke. It is
+    /// the mask being edited that changes (one undo step) and what new masks fade.
+    pub(crate) fn transparency_target_set(&mut self, target: figcraft_doc::MaskTarget) -> Result<()> {
+        self.tool.gradient.mask_target = target;
+        if self.tool.tool != ToolId::Transparency {
+            return Ok(());
+        }
+        let Some((id, _, idx, _)) = self.active_gradient() else { return Ok(()) };
+        self.begin_interaction("Apply transparency to")?;
+        self.doc_mut()?.get_mut(id)?.set_mask_target(idx, target);
+        if let Ok(ds) = self.ds_mut() {
+            ds.revision += 1;
+        }
+        self.commit_interaction()
+    }
+
     /// The gradient currently targeted by `ToolId::Gradient` or `ToolId::Transparency` (when a
     /// single non-locked layer is selected and has a gradient on the active target list).
     pub fn active_gradient(&self) -> Option<(NodeId, bool, usize, Gradient)> {

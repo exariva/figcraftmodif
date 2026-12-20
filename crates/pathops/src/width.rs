@@ -199,19 +199,23 @@ fn make_segs(pts: &[Point], hw: &[Half]) -> Vec<Seg> {
         .collect()
 }
 
+/// The unit direction of the first piece (from the pairs of points in `it`) that has a length.
+fn first_dir(mut it: impl Iterator<Item = (Point, Point)>) -> Option<Vec2> {
+    it.find_map(|(a, b)| ((b - a).hypot() > 1e-9).then(|| (b - a).normalize()))
+}
+
 /// The point `s` along a sampled polyline (`lens`: the length at each point). A closed one wraps; an
 /// open one carries on along its first or last piece past its ends, so a cross-section turned at the
 /// end still has both its edge points.
 fn point_along(pts: &[Point], lens: &[f64], s: f64, closed: bool) -> Point {
     let total = lens.last().copied().unwrap_or(0.0);
     let s = if closed && total > 1e-12 { s.rem_euclid(total) } else { s };
-    let dir = |it: &mut dyn Iterator<Item = (Point, Point)>| it.find_map(|(a, b)| ((b - a).hypot() > 1e-9).then(|| (b - a).normalize()));
     if s <= 0.0 {
-        let d = dir(&mut pts.windows(2).map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
+        let d = first_dir(pts.windows(2).map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
         return pts.first().copied().unwrap_or(Point::ORIGIN) + d * s;
     }
     if s >= total {
-        let d = dir(&mut pts.windows(2).rev().map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
+        let d = first_dir(pts.windows(2).rev().map(|w| (w[0], w[1]))).unwrap_or(Vec2::ZERO);
         return pts.last().copied().unwrap_or(Point::ORIGIN) + d * (s - total);
     }
     let k = lens.partition_point(|&l| l <= s).clamp(1, lens.len().saturating_sub(1).max(1));

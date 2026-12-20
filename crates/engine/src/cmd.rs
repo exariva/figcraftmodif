@@ -27,6 +27,7 @@ pub mod structure;
 pub mod styles;
 pub mod swatches;
 pub mod text;
+pub mod transparency_target;
 pub mod trim_join;
 pub mod variables;
 pub mod variables_io;
@@ -95,6 +96,7 @@ fn registry() -> &'static Registry {
         list.extend(fit_path::specs());
         list.extend(generate::specs());
         list.extend(trim_join::specs());
+        list.extend(transparency_target::specs());
         list.extend(extend_tool::specs());
         list.extend(section::specs());
         list.extend(layout::specs());

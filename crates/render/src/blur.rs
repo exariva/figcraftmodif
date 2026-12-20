@@ -6,7 +6,7 @@
 //! the two levels around its own radius. Each level is one Gaussian-like blur (three box passes,
 //! linear in the pixel count whatever the radius), so the cost is a handful of uniform blurs.
 
-use figcraft_doc::Blur;
+use figcraft_doc::{Blur, BlurEase, BlurType};
 use figcraft_geom::{Affine, Point};
 use tiny_skia::Pixmap;
 
@@ -27,12 +27,44 @@ pub fn apply(p: &mut Pixmap, b: &Blur, size: (f64, f64), xf: Affine, scale: f64)
         return;
     }
     let at = |u: (f64, f64)| xf * Point::new(u.0 * size.0, u.1 * size.1);
-    progressive(p, sigma(b.start_radius), sigma(b.radius), at(b.start), at(b.end));
+    let shape = match b.blur_type {
+        BlurType::Radial => Shape::Round,
+        BlurType::Tilt => Shape::Band,
+        _ => Shape::Line,
+    };
+    progressive_shaped(p, sigma(b.start_radius), sigma(b.radius), at(b.start), at(b.end), Look { shape, ease: b.ease, focus: b.focus });
+}
+
+/// What the radius follows from the start point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    /// Along the line start to end.
+    Line,
+    /// The distance to the line's start, either side of it (a tilt-shift band).
+    Band,
+    /// The distance from the start point (a round focus area).
+    Round,
+}
+
+/// How a ramp looks: its shape, easing and sharp share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub shape: Shape,
+    pub ease: BlurEase,
+    pub focus: f64,
+}
+
+impl Look {
+    pub const LINEAR: Look = Look { shape: Shape::Line, ease: BlurEase::Linear, focus: 0.0 };
 }
 
 /// The blur's standard deviation along the line: `s0` at `a` and before it, `s1` at `b` and past
 /// it, linear in between (pixels).
 struct Ramp {
+    look: Look,
+    /// The start point, and the line's length (pixels).
+    a: Point,
+    len: f64,
     s0: f64,
     s1: f64,
     /// t at pixel (0, 0)'s centre and its change per pixel across and down.
@@ -42,17 +74,25 @@ struct Ramp {
 }
 
 impl Ramp {
-    fn new(s0: f64, s1: f64, a: Point, b: Point) -> Option<Ramp> {
+    fn new(s0: f64, s1: f64, a: Point, b: Point, look: Look) -> Option<Ramp> {
         let d = b - a;
         let len2 = d.hypot2();
         if !(len2.is_finite() && len2 > 1e-12 && a.x.is_finite() && a.y.is_finite()) {
             return None;
         }
         let (tx, ty) = (d.x / len2, d.y / len2);
-        Some(Ramp { s0, s1, t0: (0.5 - a.x) * tx + (0.5 - a.y) * ty, tx, ty })
+        Some(Ramp { look, a, len: len2.sqrt(), s0, s1, t0: (0.5 - a.x) * tx + (0.5 - a.y) * ty, tx, ty })
     }
     fn sigma(&self, x: f64, y: f64) -> f64 {
-        let t = (self.t0 + x * self.tx + y * self.ty).clamp(0.0, 1.0);
+        let raw = self.t0 + x * self.tx + y * self.ty;
+        // How far out, as a share of the line: along it, either side of it, or round its start.
+        let v = match self.look.shape {
+            Shape::Line => raw,
+            Shape::Band => raw.abs(),
+            Shape::Round => (x + 0.5 - self.a.x).hypot(y + 0.5 - self.a.y) / self.len,
+        };
+        let f = if self.look.shape == Shape::Line { 0.0 } else { self.look.focus.clamp(0.0, 0.95) };
+        let t = self.look.ease.apply((v - f) / (1.0 - f));
         self.s0 + (self.s1 - self.s0) * t
     }
 }
@@ -92,9 +132,14 @@ fn bracket(levels: &[f64], s: f64) -> (u8, u8) {
 /// A progressive blur of `p`: standard deviation `s0` at pixel point `a` (and before it) to `s1`
 /// at `b` (and past it). A degenerate line blurs with `s1` everywhere.
 pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
+    progressive_shaped(p, s0, s1, a, b, Look::LINEAR);
+}
+
+/// [`progressive`] with a ramp shape, easing and sharp share.
+pub fn progressive_shaped(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point, look: Look) {
     let cap = |s: f64| if s.is_finite() { s.clamp(0.0, fx::MAX_SIGMA) } else { 0.0 };
     let (s0, s1) = (cap(s0), cap(s1));
-    let Some(ramp) = Ramp::new(s0, s1, a, b).filter(|_| (s1 - s0).abs() >= 0.05) else {
+    let Some(ramp) = Ramp::new(s0, s1, a, b, look).filter(|_| (s1 - s0).abs() >= 0.05) else {
         fx::blur(p, s1);
         return;
     };

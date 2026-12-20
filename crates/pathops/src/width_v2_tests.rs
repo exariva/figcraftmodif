@@ -23,7 +23,7 @@ fn turned(degrees: f64) -> WidthProfile {
 }
 
 fn butt() -> StrokeProps {
-    StrokeProps { cap: StrokeCap::None, ..Default::default() }
+    StrokeProps { cap_start: StrokeCap::None, cap_end: StrokeCap::None, ..Default::default() }
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn the_angle_changes_along_the_stroke() {
 
 #[test]
 fn round_caps_and_a_closed_path_stay_finite() {
-    let round = StrokeProps { cap: StrokeCap::Round, ..Default::default() };
+    let round = StrokeProps { cap_start: StrokeCap::Round, cap_end: StrokeCap::Round, ..Default::default() };
     let out = variable_outline(&line(), 10.0, &round, &turned(40.0)).unwrap();
     let b = out.bounding_box();
     assert!(b.x0 > -9.0 && b.x1 < 109.0 && b.y0 > -6.0 && b.y1 < 6.0, "{b:?}");

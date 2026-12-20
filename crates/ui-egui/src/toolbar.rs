@@ -374,6 +374,7 @@ fn mode_switcher(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, t: &Tokens) {
         match app.ui.right_tab {
             crate::RightTab::Design if drawing(app) => 0,
             crate::RightTab::Design => 1,
+            crate::RightTab::FitPath => 1,
             crate::RightTab::Prototype => 2,
             crate::RightTab::Inspect => 4,
         }

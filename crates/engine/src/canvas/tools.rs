@@ -38,7 +38,10 @@ mod pen;
 mod perspective_tool;
 mod point_tools;
 mod pointer;
+mod rotate_mode;
 mod shadow_snap;
+pub(crate) mod snap_modes;
+pub(crate) mod snapping;
 mod shadow_tool;
 mod slide_anchor;
 mod snap_draw;
@@ -662,7 +665,12 @@ pub(crate) enum Gesture {
         /// A press on one layer of a multi-selection, or on a layer inside a selected one, that
         /// keeps the selection to drag it all: a release without a drag selects just this layer.
         keep: Option<NodeId>,
+        /// The press was on layers that were already selected: a release without a drag is a
+        /// second click (rotate mode, see `rotate_mode.rs`).
+        again: bool,
     },
+    /// Skewing the selection in rotate mode.
+    Skew(Box<rotate_mode::SkewStart>),
     Resize {
         start: Point,
         r: Box<ResizeStart>,
@@ -941,11 +949,20 @@ pub struct GradientToolState {
     pub paint_index: usize,
     pub selected_stop: usize,
     pub lock_aspect: bool,
+    /// What a new Transparency mask fades (the mask being edited keeps its own, see `Node::mask_target`).
+    pub mask_target: figcraft_doc::MaskTarget,
 }
 
 impl Default for GradientToolState {
     fn default() -> Self {
-        Self { kind: figcraft_color::GradientKind::Linear, fills: true, paint_index: 0, selected_stop: 0, lock_aspect: true }
+        Self {
+            kind: figcraft_color::GradientKind::Linear,
+            fills: true,
+            paint_index: 0,
+            selected_stop: 0,
+            lock_aspect: true,
+            mask_target: figcraft_doc::MaskTarget::All,
+        }
     }
 }
 

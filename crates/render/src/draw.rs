@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use figcraft_color::{BlendMode, Paint, PaintKind};
-use figcraft_doc::{Document, EffectKind, Node, NodeId, NodeKind, StrokeAlign, StrokeJoin};
+use figcraft_doc::{Document, EffectKind, MaskTarget, Node, NodeId, NodeKind, StrokeAlign, StrokeJoin};
 use figcraft_geom::{Affine, BezPath, Rect, Shape};
 use figcraft_pathops::PathOpsError;
 use tiny_skia::{FillRule, FilterQuality, IntRect, Mask, MaskType, Pixmap, PixmapPaint, Transform};
@@ -1044,7 +1044,12 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         let over_back = first_back.as_ref().filter(|_| casts).map(|b| Under::new(b, (0, 0), Some(&under)));
         let content_under = over_back.as_ref().unwrap_or(&under);
         let sub = Ctx { under: Some(content_under), casting: ctx.casting || through, ..*ctx };
-        draw_content(&sub, &mut layer, n, lxf, depth, has_inner.then_some(&inner as &dyn Fn(&mut Pixmap)));
+        let inner_cb = has_inner.then_some(&inner as &dyn Fn(&mut Pixmap));
+        if n.splits_mask() {
+            draw_split(&sub, &mut layer, n, lxf, depth, inner_cb);
+        } else {
+            draw_content(&sub, &mut layer, n, lxf, depth, inner_cb);
+        }
     }
     // A group is no outline of its own: its inner shadows are cast from around what its layers
     // draw together, over them.
@@ -1142,20 +1147,7 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         }
         layer_effects(ctx, &mut layer, n, id, lxf);
     }
-    for tg in &n.transparency {
-        let p = figcraft_color::Paint::gradient(tg.clone());
-        if let Some(prep) = crate::paint::prepare(&p, n.width, n.height, ctx.scale, ctx.doc) {
-            // The mask fades the whole layer (a stroke or an effect reaches past the layer's box, and a fill
-            // over just the box would leave that opaque): the shader is moved into the layer's pixels and
-            // the whole pixmap is filled; the gradient's end stops carry on past the box.
-            let mut shader = prep.shader();
-            shader.transform(ts_transform(lxf));
-            let tp = tiny_skia::Paint { shader, blend_mode: tiny_skia::BlendMode::DestinationIn, ..Default::default() };
-            if let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, lw as f32, lh as f32) {
-                layer.fill_rect(r, &tp, Transform::identity(), None);
-            }
-        }
-    }
+    fade_layer(ctx, &mut layer, n, lxf, MaskTarget::All);
     if through {
         // A pass-through layer whose only effects are shadows isn't a group: once its shadows lie
         // under it, what it paints blends by its own modes with the backdrop, as without them
@@ -1448,18 +1440,95 @@ fn fill_outline(ctx: &Ctx, pix: &mut Pixmap, n: &Node, paints: &[Paint], path: &
     }
 }
 
+/// Which of a layer's own parts [`draw_content`] draws. A transparency that fades only the fill or only the
+/// stroke has the layer drawn in parts (see [`draw_split`]); a layer's children are always "the rest".
+#[derive(Clone, Copy)]
+struct Part {
+    fill: bool,
+    stroke: bool,
+    rest: bool,
+}
+
+const WHOLE: Part = Part { fill: true, stroke: true, rest: true };
+
+thread_local! {
+    /// The part the next [`draw_content`] draws; it takes it and puts back [`WHOLE`], so layers drawn inside
+    /// it (children) are drawn whole.
+    static PART: std::cell::Cell<Part> = const { std::cell::Cell::new(WHOLE) };
+}
+
+fn take_part() -> Part {
+    PART.with(|p| p.replace(WHOLE))
+}
+
+/// Fade `layer` by the transparency gradients of `n` that fade `target` (its pixels are the layer's own, drawn
+/// at `lxf`). The mask covers the whole pixmap, so what is drawn past the layer's box (a stroke, an effect)
+/// fades too; the gradient's end stops carry on past the box.
+fn fade_layer(ctx: &Ctx, layer: &mut Pixmap, n: &Node, lxf: Affine, target: MaskTarget) {
+    let (lw, lh) = (layer.width(), layer.height());
+    for (i, tg) in n.transparency.iter().enumerate() {
+        if n.mask_target(i) != target {
+            continue;
+        }
+        let p = figcraft_color::Paint::gradient(tg.clone());
+        if let Some(prep) = crate::paint::prepare(&p, n.width, n.height, ctx.scale, ctx.doc) {
+            let mut shader = prep.shader();
+            shader.transform(ts_transform(lxf));
+            let tp = tiny_skia::Paint { shader, blend_mode: tiny_skia::BlendMode::DestinationIn, ..Default::default() };
+            if let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, lw as f32, lh as f32) {
+                layer.fill_rect(r, &tp, Transform::identity(), None);
+            }
+        }
+    }
+}
+
+/// A layer with a transparency that fades only its fill or only its stroke: the fill, the rest (children, inner
+/// shadows) and the stroke are drawn apart so that the mask fades just the one, then put together in the
+/// order they are drawn in (fill, rest, stroke; a stroke that sat under the children now sits over them).
+fn draw_split(ctx: &Ctx, layer: &mut Pixmap, n: &Node, xf: Affine, depth: usize, over_fills: OverFills) {
+    let has = |t: MaskTarget| (0..n.transparency.len()).any(|i| n.mask_target(i) == t);
+    let (fill_masked, stroke_masked) = (has(MaskTarget::Fill), has(MaskTarget::Stroke));
+    let (lw, lh) = (layer.width(), layer.height());
+    let (mut fill_px, mut stroke_px) = (fill_masked.then(|| Pixmap::new(lw, lh)).flatten(), stroke_masked.then(|| Pixmap::new(lw, lh)).flatten());
+    // A pixmap that cannot be made (no memory) leaves its part drawn whole, unfaded.
+    let (fill_masked, stroke_masked) = (fill_px.is_some(), stroke_px.is_some());
+    if let Some(px) = fill_px.as_mut() {
+        PART.with(|p| p.set(Part { fill: true, stroke: false, rest: false }));
+        draw_content(ctx, px, n, xf, depth, None);
+        fade_layer(ctx, px, n, xf, MaskTarget::Fill);
+        layer.draw_pixmap(0, 0, px.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    PART.with(|p| p.set(Part { fill: !fill_masked, stroke: !stroke_masked, rest: true }));
+    draw_content(ctx, layer, n, xf, depth, over_fills);
+    if let Some(px) = stroke_px.as_mut() {
+        PART.with(|p| p.set(Part { fill: false, stroke: true, rest: false }));
+        draw_content(ctx, px, n, xf, depth, None);
+        fade_layer(ctx, px, n, xf, MaskTarget::Stroke);
+        layer.draw_pixmap(0, 0, px.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+}
+
 /// Fills, `over_fills`, children (clipped), strokes and text of a node, without opacity/effects.
 fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize, over_fills: OverFills) {
+    let part = take_part();
     let doc = ctx.doc;
     let (w, h) = (n.width, n.height);
     match &n.kind {
         NodeKind::Page { .. } => {
-            draw_children(ctx, pix, n, xf, depth);
+            if part.rest {
+                draw_children(ctx, pix, n, xf, depth);
+            }
         }
-        NodeKind::Group => draw_children(ctx, pix, n, xf, depth),
+        NodeKind::Group => {
+            if part.rest {
+                draw_children(ctx, pix, n, xf, depth);
+            }
+        }
         NodeKind::Text(_) if ctx.lod && lod::greeked(n, ctx.scale) => {
-            lod::greek_text(pix, n, xf, text_box_bounds(n));
-            if let Some(f) = over_fills {
+            if part.fill {
+                lod::greek_text(pix, n, xf, text_box_bounds(n));
+            }
+            if let Some(f) = over_fills.filter(|_| part.rest) {
                 f(pix);
             }
         }
@@ -1492,7 +1561,7 @@ fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
             keys.dedup();
             // Every run's fills (its ink included), then what paints over the fills, then the
             // strokes on top.
-            for k in &keys {
+            for k in keys.iter().filter(|_| part.fill) {
                 let fills = layout.styles.get(*k).and_then(|s| s.fills.as_ref()).unwrap_or(&n.fills);
                 if let Some(path) = by_style.get(k) {
                     fill_outline(ctx, pix, n, fills, path, FillRule::Winding, gxf);
@@ -1511,10 +1580,10 @@ fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
                     }
                 }
             }
-            if let Some(f) = over_fills {
+            if let Some(f) = over_fills.filter(|_| part.rest) {
                 f(pix);
             }
-            if n.has_visible_stroke() {
+            if part.stroke && n.has_visible_stroke() {
                 // Glyph outlines are closed: inside and outside strokes clip to them (#615).
                 for path in keys.iter().filter_map(|k| by_style.get(k)) {
                     let s = stroke_area(n, path, true);
@@ -1527,13 +1596,13 @@ fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
         }
         _ => {
             let closed = figcraft_doc::geometry::is_closed(n) || matches!(n.kind, NodeKind::BooleanOp { .. });
-            let splatted = ctx.lod && closed && lod::splat_fills(ctx, pix, n, xf);
+            let splatted = ctx.lod && closed && part.fill && lod::splat_fills(ctx, pix, n, xf);
             let clips = n.clip && n.kind.is_frame_like() && !n.children.is_empty();
             let styled_network = region_painted(n);
             // The outline fills, clips children to rounded corners and strokes booleans.
             let outline =
                 if styled_network.is_some() || (splatted && !(clips && n.corners.uniform() != Some(0.0))) { None } else { node_outline(doc, n) };
-            if !splatted && closed {
+            if part.fill && !splatted && closed {
                 if let Some(network) = styled_network {
                     fill_vector_regions(ctx, pix, n, network, xf);
                 } else if let Some((path, rule)) = &outline {
@@ -1541,11 +1610,11 @@ fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
                     fill_outline(ctx, pix, n, &n.fills, snapped.as_ref().unwrap_or(path), *rule, xf);
                 }
             }
-            if let Some(f) = over_fills {
+            if let Some(f) = over_fills.filter(|_| part.rest) {
                 f(pix);
             }
             let stroke = |pix: &mut Pixmap| {
-                if !n.has_visible_stroke() {
+                if !part.stroke || !n.has_visible_stroke() {
                     return;
                 }
                 let geom = match &n.kind {
@@ -1563,7 +1632,7 @@ fn draw_content(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
             if strokes_under {
                 stroke(pix);
             }
-            if !matches!(n.kind, NodeKind::BooleanOp { .. }) && !n.children.is_empty() && !n.hides_contents() {
+            if part.rest && !matches!(n.kind, NodeKind::BooleanOp { .. }) && !n.children.is_empty() && !n.hides_contents() {
                 if clips {
                     draw_children_clipped(ctx, pix, n, xf, depth, outline.as_ref().map(|(p, _)| p));
                 } else {

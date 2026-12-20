@@ -18,6 +18,7 @@ use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::theme::{Tokens, semibold};
 use crate::widgets;
+use figcraft_engine::vectoredit::VTool;
 
 /// Width of the tab strip.
 const STRIP_W: f32 = 28.0;
@@ -145,6 +146,17 @@ pub(super) fn body(app: &mut FigApp, ui: &mut Ui) {
     }
     if !saved.open.contains(&saved.front) {
         saved.front = saved.open[0].clone();
+    }
+    // The Variable width tool's panel is a section of Properties: bring Properties forward the moment
+    // the tool is chosen (not on every frame, so the user can still switch away).
+    let width_now = app.session.ds().ok().and_then(|ds| ds.vector_edit.as_ref().map(|ve| ve.tool == VTool::Width)).unwrap_or(false);
+    let width_was = ui.ctx().data(|d| d.get_temp::<bool>(Id::new("width_tool_was"))).unwrap_or(false);
+    ui.ctx().data_mut(|d| d.insert_temp(Id::new("width_tool_was"), width_now));
+    if width_now && !width_was {
+        if !saved.open.iter().any(|o| o == "properties") {
+            saved.open.insert(0, "properties".to_string());
+        }
+        saved.front = "properties".to_string();
     }
     let full = ui.available_rect_before_wrap();
     let mirrored = app.ui.mirrored;

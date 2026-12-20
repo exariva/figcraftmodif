@@ -2,6 +2,8 @@
 pub enum RightTab {
     Design,
     Prototype,
+    /// The Fit objects to path panel (a tab only while it is open).
+    FitPath,
     Inspect,
 }
 

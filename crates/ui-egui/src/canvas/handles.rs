@@ -486,6 +486,18 @@ fn al_zones(app: &FigApp) -> Option<Zones> {
     Some(Zones { id, bands, gaps, tracks })
 }
 
+/// The Fit objects to path panel's preview: a dashed outline for every object and copy.
+fn draw_fit_preview(app: &FigApp, painter: &egui::Painter) {
+    for b in crate::panels::fit_path_panel::preview_boxes(app, painter.ctx()) {
+        let mut pts: Vec<Pos2> = b.iter().map(|p| app.to_screen(p.x, p.y)).collect();
+        if let Some(first) = pts.first().copied() {
+            pts.push(first);
+        }
+        painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(3.0, Color32::from_black_alpha(80)), 5.0, 4.0));
+        painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.5, Color32::WHITE), 5.0, 4.0));
+    }
+}
+
 /// The Perspective tool: the outline of the selection's plane and its four corner handles.
 fn draw_perspective(app: &FigApp, painter: &egui::Painter) {
     let Some((_, quad)) = app.session.perspective_plane() else { return };
@@ -608,6 +620,7 @@ pub fn draw(app: &mut FigApp, painter: &egui::Painter) {
         app.ui.crop = None;
     }
     let app = &*app;
+    draw_fit_preview(app, painter);
     if app.session.tool.tool == figcraft_engine::ToolId::Perspective {
         draw_perspective(app, painter);
         return;

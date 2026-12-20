@@ -84,7 +84,7 @@ impl Node {
     /// Whether some transparency gradient fades only the fill or only the stroke (the layer is then
     /// drawn in parts).
     pub fn splits_mask(&self) -> bool {
-        self.transparency_targets.iter().any(|t| *t != MaskTarget::All)
+        self.transparency_targets.iter().take(self.transparency.len()).any(|t| *t != MaskTarget::All)
     }
 }
 

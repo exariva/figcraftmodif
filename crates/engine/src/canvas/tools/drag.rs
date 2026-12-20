@@ -54,6 +54,9 @@ impl Session {
             self.tool.overlay.shape = shape_hint(&doc, id, handle, ev.zoom);
             return Ok(());
         }
+        if edits && self.rotate_mode_down(&doc, &sel, ev)? {
+            return Ok(());
+        }
         if let Some(h) = handle_at(&doc, &sel, ev.p(), ev.zoom).filter(|_| edits) {
             let ids = roots(&doc, &sel);
             if let Handle::Rotate(_) = h {
@@ -211,7 +214,7 @@ impl Session {
                     }
                     return Err(e);
                 }
-                self.tool.gesture = Gesture::Move { start: ev.p(), ids, targets, duplicate: ev.alt, moved: false, deselect, keep };
+                self.tool.gesture = Gesture::Move { start: ev.p(), ids, targets, duplicate: ev.alt, moved: false, deselect, keep, again: sel == new_sel && !ev.shift && !ev.alt };
                 self.tool.overlay.cursor = if ev.alt { Cursor::Copy } else { Cursor::Default };
             }
             None => {
@@ -572,6 +575,7 @@ impl Session {
                 textedit::set_caret(self, idx, true)?;
                 Ok(())
             }
+            Gesture::Skew(s) => self.skew_to(s, ev),
             Gesture::Vector(_) | Gesture::ShapeBuild { .. } | Gesture::Origin => Ok(()),
             Gesture::GradientDraw { .. } | Gesture::GradientHandle { .. } => {
                 self.tool.gesture = g;

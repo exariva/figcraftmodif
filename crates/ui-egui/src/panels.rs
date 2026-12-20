@@ -2,6 +2,7 @@ pub mod assets_panel;
 pub mod component_panel;
 pub mod block_shadow_panel;
 pub mod contour_panel;
+pub mod fit_path_panel;
 pub mod dev_compare;
 pub mod dev_mode;
 pub mod export_panel;

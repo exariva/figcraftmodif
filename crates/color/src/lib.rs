@@ -15,6 +15,8 @@ mod lch;
 mod named;
 pub mod palette;
 pub mod palette_io;
+pub mod spaces;
+pub mod studio;
 mod profile;
 pub use blend::BlendMode;
 pub use hsx::*;

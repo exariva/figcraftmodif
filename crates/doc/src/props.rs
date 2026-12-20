@@ -894,14 +894,58 @@ pub enum BlurType {
     /// The radius ramps from `start_radius` at `start` to `radius` at `end`.
     #[serde(alias = "PROGRESSIVE")]
     Progressive,
+    /// Round focus area (iris): sharp round the centre `start` out to `focus` of the way to `end`,
+    /// then the radius ramps from `start_radius` to `radius` at `end`'s distance and past it.
+    Radial,
+    /// Tilt-shift: a sharp band through `start`, square to the line `start`-`end`, widening to the
+    /// same ramp on both sides.
+    Tilt,
 }
 
 impl BlurType {
-    pub const ALL: [BlurType; 2] = [BlurType::Uniform, BlurType::Progressive];
+    pub const ALL: [BlurType; 4] = [BlurType::Uniform, BlurType::Progressive, BlurType::Radial, BlurType::Tilt];
     pub fn label(self) -> &'static str {
         match self {
             BlurType::Uniform => "Uniform",
             BlurType::Progressive => "Progressive",
+            BlurType::Radial => "Radial",
+            BlurType::Tilt => "Tilt-shift",
+        }
+    }
+}
+
+/// How a ramped blur's radius eases between its two radii.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum BlurEase {
+    #[default]
+    Linear,
+    /// Slow at first, then faster.
+    EaseIn,
+    /// Fast at first, then slow.
+    EaseOut,
+    /// Smooth at both ends.
+    EaseInOut,
+}
+
+impl BlurEase {
+    pub const ALL: [BlurEase; 4] = [BlurEase::Linear, BlurEase::EaseIn, BlurEase::EaseOut, BlurEase::EaseInOut];
+    pub fn label(self) -> &'static str {
+        match self {
+            BlurEase::Linear => "Linear",
+            BlurEase::EaseIn => "Ease in",
+            BlurEase::EaseOut => "Ease out",
+            BlurEase::EaseInOut => "Ease in and out",
+        }
+    }
+    /// `t` (0..1) eased: 0 stays 0 and 1 stays 1.
+    pub fn apply(self, t: f64) -> f64 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            BlurEase::Linear => t,
+            BlurEase::EaseIn => t * t,
+            BlurEase::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
+            BlurEase::EaseInOut => t * t * (3.0 - 2.0 * t),
         }
     }
 }
@@ -927,11 +971,15 @@ pub struct Blur {
     /// Progressive: where the ramp ends, in the layer's unit box.
     #[serde(alias = "endOffset")]
     pub end: (f64, f64),
+    /// How the radius eases between the two radii (ramped blurs).
+    pub ease: BlurEase,
+    /// Radial and tilt-shift: the sharp share (0..0.95) of the distance from `start` to `end`.
+    pub focus: f64,
 }
 
 impl Default for Blur {
     fn default() -> Self {
-        Self { radius: 4.0, blur_type: BlurType::Uniform, start_radius: 0.0, start: (0.5, 0.0), end: (0.5, 1.0) }
+        Self { radius: 4.0, blur_type: BlurType::Uniform, start_radius: 0.0, start: (0.5, 0.0), end: (0.5, 1.0), ease: BlurEase::Linear, focus: 0.4 }
     }
 }
 
@@ -941,8 +989,10 @@ impl Blur {
         Self { radius, ..Self::default() }
     }
 
+    /// Whether the radius varies across the layer (progressive, radial or tilt-shift): it has a
+    /// start and an end point, two radii and an easing.
     pub fn is_progressive(&self) -> bool {
-        self.blur_type == BlurType::Progressive
+        self.blur_type != BlurType::Uniform
     }
 
     /// The values made safe to draw: radii finite in 0..[`MAX_BLUR_RADIUS`], points finite
@@ -960,6 +1010,8 @@ impl Blur {
             start_radius: radius(self.start_radius),
             start: point(self.start, d.start),
             end: point(self.end, d.end),
+            ease: self.ease,
+            focus: if self.focus.is_finite() { self.focus.clamp(0.0, 0.95) } else { d.focus },
         }
     }
 

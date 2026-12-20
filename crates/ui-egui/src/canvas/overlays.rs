@@ -471,17 +471,22 @@ fn selection_overlay(
         let cropping = app.ui.crop.is_some();
         // A code block keeps only its width: handles on its left and right edges instead of corners.
         let width_only = figcraft_engine::board::is_one_code_block(doc, sel);
+        // Rotate mode (a second click on the selection): turn and skew marks replace the handles.
+        let rotate_mode = ds.origin_handle().is_some() && !cropping && !measuring && !geo.locked && !app.session.tool.dev_mode && !is_line;
         let handles = if cropping || measuring || app.session.tool.dev_mode || connector.is_some() || geo.locked {
             0
         } else if is_line {
             2
-        } else if tiny || width_only {
+        } else if tiny || width_only || rotate_mode {
             0
         } else {
             4
         };
         let q = b.map(|p| app.to_screen(p.x, p.y));
         size_label = transform_box(app, painter, q, col, sel.len() > 1, handles, (!measuring && connector.is_none()).then_some(label));
+        if rotate_mode {
+            rotate_marks(painter, q, col);
+        }
         if width_only && !(cropping || measuring || app.session.tool.dev_mode || geo.locked) {
             // Edges run top, right, bottom, left from the corners tl, tr, br, bl.
             for (a, c) in [(q[1], q[2]), (q[3], q[0])] {
@@ -529,6 +534,51 @@ fn selection_overlay(
         }
     }
     size_label
+}
+
+/// Rotate mode's marks: a curved double arrow outside each corner (turn) and a straight double
+/// arrow on the middle of each side (skew). `q`: the box's corners on screen.
+fn rotate_marks(painter: &egui::Painter, q: [egui::Pos2; 4], col: Color32) {
+    let centre = (q[0].to_vec2() + q[1].to_vec2() + q[2].to_vec2() + q[3].to_vec2()) / 4.0;
+    let ink = |pts: &[egui::Pos2]| {
+        painter.add(egui::Shape::line(pts.to_vec(), stroke(Color32::WHITE, 4.0)));
+        painter.add(egui::Shape::line(pts.to_vec(), stroke(col, 1.8)));
+    };
+    // An arrowhead at `tip` pointing along `dir`.
+    let head = |tip: egui::Pos2, dir: egui::Vec2| {
+        let n = vec2(-dir.y, dir.x);
+        let tri = vec![tip, tip - dir * 6.0 + n * 3.5, tip - dir * 6.0 - n * 3.5];
+        painter.add(egui::Shape::convex_polygon(tri, col, stroke(Color32::WHITE, 1.0)));
+    };
+    for i in 0..4 {
+        let c = q[i];
+        let out = (c.to_vec2() - centre).normalized();
+        if !out.x.is_finite() || !out.y.is_finite() {
+            continue;
+        }
+        // The arc round the corner, 55 degrees either side of the way out.
+        let base = out.y.atan2(out.x);
+        let arc: Vec<egui::Pos2> = (0..=8)
+            .map(|k| {
+                let a = base + (-55.0 + 110.0 * k as f32 / 8.0).to_radians();
+                c + vec2(a.cos(), a.sin()) * 13.0
+            })
+            .collect();
+        ink(&arc);
+        for (end, prev) in [(arc[0], arc[1]), (arc[8], arc[7])] {
+            head(end, (end - prev).normalized());
+        }
+        // The middle of the side to the next corner.
+        let (a, b) = (q[i], q[(i + 1) % 4]);
+        let dir = (b - a).normalized();
+        if dir.x.is_finite() && dir.y.is_finite() {
+            let m = a + (b - a) * 0.5;
+            let (p0, p1) = (m - dir * 11.0, m + dir * 11.0);
+            ink(&[p0, p1]);
+            head(p0, -dir);
+            head(p1, dir);
+        }
+    }
 }
 
 /// The connector tool's attach points on the object under the pointer; the one its end is at is a
@@ -852,6 +902,18 @@ fn width_overlay(app: &FigApp, painter: &egui::Painter, doc: &Document, ve: &fig
         let r = if hovered { 5.0 } else { 4.0 };
         painter.circle_filled(c, r, if on { accent(painter) } else { Color32::WHITE });
         painter.circle_stroke(c, r, stroke(col, 1.0));
+        // The selected point's rotate knob beyond its right handle, with the turn as a number.
+        if on {
+            let k = sp(&h.rotate);
+            let grab = hover == Some(WHit::Rotate { index: h.index });
+            painter.line_segment([a, k], stroke(col.gamma_multiply(0.6), 1.0));
+            let kr = if grab { 5.0 } else { 4.0 };
+            painter.circle_filled(k, kr, if grab { col } else { Color32::WHITE });
+            painter.circle_stroke(k, kr, stroke(col, 1.0));
+            if grab || h.angle != 0.0 {
+                painter.text(k + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("{:.0}\u{b0}", h.angle), egui::FontId::proportional(11.0), col);
+            }
+        }
     };
     for h in width_handles(doc, ve, zoom) {
         draw(&h, false);

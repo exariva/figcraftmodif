@@ -28,6 +28,7 @@ mod menu;
 pub(crate) mod paints;
 mod stroke;
 mod styles;
+mod width_panel;
 
 pub(crate) use effects::effect_open;
 use effects::{effects, grids};
@@ -186,7 +187,12 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
     let (tabs, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
     ui.painter().line_segment([tabs.left_top(), tabs.right_top()], Stroke::new(1.0, t.border));
     let mut x = tabs.min.x + 8.0;
-    for (tab, label) in [(RightTab::Design, tr("Design")), (RightTab::Prototype, tr("Prototype"))] {
+    // The Fit objects to path panel is a tab only while it is open.
+    let mut tab_list = vec![(RightTab::Design, tr("Design")), (RightTab::Prototype, tr("Prototype"))];
+    if crate::panels::fit_path_panel::is_open() {
+        tab_list.push((RightTab::FitPath, tr("Fit to path")));
+    }
+    for (tab, label) in tab_list {
         let galley = ui.painter().layout_no_wrap(label.into(), semibold(11.0), t.text);
         let r = Rect::from_min_size(pos2(x, tabs.center().y - 12.0), vec2(galley.size().x + 16.0, 24.0));
         let resp = ui.interact(r, ui.scope_id().with(("rtab", label)), Sense::click());
@@ -283,6 +289,7 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
             RightTab::Design if app.session.tool.tool == figcraft_engine::ToolId::Frame => crate::frame_presets::panel(app, ui),
             RightTab::Design => styles::design_styled(app, ui),
             RightTab::Prototype => crate::proto_panel::prototype(app, ui),
+            RightTab::FitPath => crate::panels::fit_path_panel::panel(app, ui),
             RightTab::Inspect => inspect(app, ui),
         }
         ui.add_space(80.0);
@@ -339,7 +346,14 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     let points_selected = vector_edit.as_ref().is_some_and(|ve| !ve.vertices.is_empty() || !ve.segments.is_empty());
     let vector_edit_none = vector_edit.is_none();
     match vector_edit {
-        Some(ve) => crate::vector_panel::points(app, ui, &shown, &ve),
+        Some(ve) => {
+            // The Variable width tool's panel: its points with exact numbers, above the points' fields.
+            if ve.tool == figcraft_engine::vectoredit::VTool::Width {
+                width_panel::section(app, ui, &shown, &ve);
+                widgets::separator(ui);
+            }
+            crate::vector_panel::points(app, ui, &shown, &ve)
+        }
         None => {
             crate::section_panel::section(app, ui, &shown, &sel);
             if app.session.tool.tool == figcraft_engine::ToolId::Scale {

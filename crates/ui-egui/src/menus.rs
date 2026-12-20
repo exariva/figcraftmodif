@@ -180,6 +180,7 @@ pub fn invoke(app: &mut FigApp, id: &str) {
         "vector.offset" => app.ui.menu_input = Some(crate::dialogs::MenuInput::Offset(0.0)),
         "vector.contour" => app.ui.menu_input = Some(crate::dialogs::MenuInput::Contour(Default::default())),
         "vector.perspective" => app.ui.menu_input = Some(crate::dialogs::MenuInput::Perspective(Default::default())),
+        "object.fitToPath" => crate::panels::fit_path_panel::open(app),
         "object.moveToPage" => app.ui.menu_input = Some(crate::dialogs::MenuInput::MoveToPage),
         "object.batchRename" => {
             let ids = app.session.selection();

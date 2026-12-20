@@ -147,7 +147,7 @@ impl Session {
         self.tool.overlay.stamp_target = None;
         let drop_target = self.tool.overlay.drop_target.take();
         match g {
-            Gesture::Move { ids, moved, duplicate, start, deselect, keep, .. } => {
+            Gesture::Move { ids, moved, duplicate, start, deselect, keep, again, .. } => {
                 if moved {
                     // A free move lands in the frame under the pointer (or the page) where it was
                     // dropped; layers in an auto layout frame already sit in their slot.
@@ -194,6 +194,10 @@ impl Session {
                     }
                 } else {
                     self.cancel_interaction()?;
+                    if again && deselect.is_none() && keep.is_none() && !ev.cmd {
+                        // Clicking the selection again: rotate mode (rotate_mode.rs).
+                        self.second_click()?;
+                    }
                     if let Some(d) = deselect {
                         let sel = self.selection().into_iter().filter(|x| *x != d).collect();
                         self.set_selection(sel);
@@ -211,7 +215,7 @@ impl Session {
                     }
                 }
             }
-            Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Arc { .. } | Gesture::Shape { .. } => {
+            Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Skew(_) | Gesture::Arc { .. } | Gesture::Shape { .. } => {
                 // Layers inside an instance keep their main's size and rotation.
                 if self.refused(&self.selection(), false) {
                     self.cancel_interaction()?;

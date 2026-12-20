@@ -4,6 +4,7 @@
 
 use egui::{CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use figcraft_color::{Gradient, GradientEasing, GradientKind, Paint, SpreadMode};
+use figcraft_doc::MaskTarget;
 use figcraft_engine::ToolId;
 
 use crate::FigApp;
@@ -36,6 +37,8 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
     let spread_w = if tool == ToolId::Gradient && active.is_some() { 12.0 + 96.0 + GAP } else { 0.0 };
     let ease_w = if tool == ToolId::Gradient && active.is_some() { 12.0 + 96.0 + GAP } else { 0.0 };
     let opacity_w = if tool == ToolId::Transparency { 48.0 + 56.0 + GAP + 110.0 + GAP } else { 0.0 };
+    // Apply to: a divider, the caption and the three chips (All, Fill, Stroke).
+    let apply_w = if tool == ToolId::Transparency { 12.0 + 52.0 + 32.0 + 34.0 + 50.0 + 3.0 * GAP } else { 0.0 };
     let stop_w = if let Some((_, _, _, g)) = &active {
         let rem = if g.stops.len() > 2 { 56.0 + GAP } else { 0.0 };
         let extra = if tool == ToolId::Transparency { 56.0 + GAP + 44.0 + GAP } else { CELL + GAP };
@@ -45,7 +48,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
     } else {
         0.0
     };
-    let width = 16.0 + target_w + opacity_w + 12.0 + kinds_w + spread_w + ease_w + stop_w;
+    let width = 16.0 + target_w + apply_w + opacity_w + 12.0 + kinds_w + spread_w + ease_w + stop_w;
     let size = vec2(width, HEIGHT);
     let at = pos2(place(pill, size, app.canvas.rect).x, pill.min.y - 8.0 - size.y);
 
@@ -71,12 +74,14 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
             {
                 let _ = app.session.begin_interaction("Add transparency handle");
                 let kind = app.session.tool.gradient.kind;
+                let target = app.session.tool.gradient.mask_target;
                 let mut new_idx = None;
                 if let Ok(doc) = app.session.doc_mut()
                     && let Ok(n) = doc.get_mut(id)
                 {
                     n.transparency.push(Gradient::default_for(kind, figcraft_color::Color::WHITE));
                     new_idx = Some(n.transparency.len() - 1);
+                    n.set_mask_target(n.transparency.len() - 1, target);
                 }
                 if let Some(i) = new_idx {
                     app.session.tool.gradient.paint_index = i;
@@ -99,7 +104,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
                     && let Ok(n) = doc.get_mut(id)
                     && cur_idx < n.transparency.len()
                 {
-                    n.transparency.remove(cur_idx);
+                    n.remove_mask(cur_idx);
                     app.session.tool.gradient.paint_index = cur_idx.saturating_sub(1);
                 }
                 if let Ok(ds) = app.session.ds_mut() {
@@ -153,6 +158,29 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
                 if count > 1 { t.text } else { t.text_secondary },
             );
             x += CELL + GAP;
+
+            // Apply to: what the mask being edited fades (new masks fade the same): the whole layer, only its
+            // fill, or only its stroke.
+            x = divider(ui, &t, x - GAP, cy);
+            ui.painter().text(pos2(x, cy), egui::Align2::LEFT_CENTER, tr("Apply to"), crate::theme::regular(11.0), t.text);
+            x += 52.0;
+            let applies = app.session.transparency_target();
+            for (target, label, w) in [(MaskTarget::All, tr("All"), 32.0), (MaskTarget::Fill, tr("Fill"), 34.0), (MaskTarget::Stroke, tr("Stroke"), 50.0)] {
+                let r = Rect::from_min_size(pos2(x, cy - CELL / 2.0), vec2(w, CELL));
+                let on = applies == target;
+                let resp = ui.interact(r, ui.scope_id().with(("trans_apply", target.id())), Sense::click()).on_hover_text(tr("Apply transparency to"));
+                a11y::toggle(&resp, label, on);
+                if on {
+                    ui.painter().rect_filled(r, CornerRadius::same(6), t.accent);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, CornerRadius::same(6), t.hover);
+                }
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::regular(11.5), if on { t.accent_on } else { t.text });
+                if resp.clicked() {
+                    app.run("tool.transparencyTarget", json!({"target": target.id()}));
+                }
+                x += w + GAP;
+            }
 
             // The layer's own opacity, as TraceDraw's Uniform transparency: it works with or without a mask.
             if let Some(id) = sel_id
@@ -419,6 +447,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
                     && let Ok(n) = doc.get_mut(id)
                 {
                     n.transparency.clear();
+                    n.transparency_targets.clear();
                 }
                 let _ = app.session.commit_interaction();
             }

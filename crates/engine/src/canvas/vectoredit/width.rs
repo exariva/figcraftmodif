@@ -229,6 +229,19 @@ fn width_point(s: &mut Session, p: &Value) -> Result<Value> {
     if action != "add" && doc.get(ve.id)?.stroke.profile().is_none() {
         return Err(bad(cmd, "the stroke has no width points (add one first)"));
     }
+    // Angle, join and cusp of point `i` (all optional).
+    let turn = |prof: &mut WidthProfile, i: usize| -> Result<()> {
+        if let Some(a) = num(p, "angle") {
+            prof.set_angle(i, a);
+        }
+        if let Some(j) = string(p, "join") {
+            prof.set_join(i, WidthJoin::from_id(&j).ok_or_else(|| bad(cmd, "join: smooth|straight|ease|step"))?);
+        }
+        if let Some(c) = p.get("cusp").and_then(Value::as_bool) {
+            prof.set_cusp(i, c);
+        }
+        Ok(())
+    };
     let selected = match action.as_str() {
         "add" => {
             let t = req_num(cmd, p, "t")?;
@@ -239,6 +252,7 @@ fn width_point(s: &mut Session, p: &Value) -> Result<Value> {
             if let (Some(sc), Some(sd)) = (scale, side) {
                 prof.set_side(i, sd, sc);
             }
+            turn(&mut prof, i)?;
             Some(i)
         }
         "set" | "move" => {
@@ -250,6 +264,7 @@ fn width_point(s: &mut Session, p: &Value) -> Result<Value> {
             if !ok {
                 return Err(bad(cmd, "no such width point"));
             }
+            turn(&mut prof, i)?;
             Some(i)
         }
         "remove" | "delete" => {
@@ -267,14 +282,22 @@ fn width_point(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"index": selected, "points": prof.points.len()}))
 }
 
+/// Remove every width point of the edited stroke (it is uniform again).
+fn width_clear(s: &mut Session, _p: &Value) -> Result<Value> {
+    let ve = editing(s)?;
+    put_profile(s.doc_mut()?, ve.id, None)?;
+    set_state(s, |e| e.width_point = None)?;
+    Ok(json!({"points": 0}))
+}
+
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![spec!(
         "vector.edit.widthPoint",
         "Width point",
-        "{action?: add|set|remove, index?, t? (0-1 along the path), width? (px) | scale? (× stroke weight), side? (left|right)} — add needs t (width defaults to the current one); set moves or resizes point `index`; with `side` only that side of the path changes (looking along it): `width` is then the distance from the centre line to that edge and `scale` that side's scale (× stroke weight, as if both sides were that wide)",
+        "{action?: add|set|remove, index?, t? (0-1 along the path), width? (px) | scale? (× stroke weight), side? (left|right), angle? (degrees the cross-section is turned, -89..89, + = clockwise), join? (smooth|straight|ease|step: how the width goes to the next point), cusp? (true = a corner of the width curve)} — add needs t (width defaults to the current one); set moves or resizes point `index`; with `side` only that side of the path changes (looking along it): `width` is then the distance from the centre line to that edge and `scale` that side's scale (× stroke weight, as if both sides were that wide)",
         true,
         width_point
-    )]
+    ), spec!("vector.edit.widthClear", "Clear width points", "{} — remove all width points of the edited stroke (uniform again)", true, width_clear)]
 }
 
 impl Session {
@@ -295,6 +318,7 @@ impl Session {
         let g = match h {
             Some(WHit::Handle { index, side }) => WidthGesture::Size { index, added: None, moved: false, side },
             Some(WHit::Point { index }) => WidthGesture::Slide { index, moved: false },
+            Some(WHit::Rotate { index }) => WidthGesture::Turn { index, moved: false },
             Some(WHit::Path { t, side }) => {
                 self.begin_interaction("Variable width")?;
                 let mut index = 0;
@@ -309,7 +333,7 @@ impl Session {
                 return set_state(self, |e| e.width_point = None);
             }
         };
-        let (WidthGesture::Slide { index, .. } | WidthGesture::Size { index, .. }) = g;
+        let (WidthGesture::Slide { index, .. } | WidthGesture::Size { index, .. } | WidthGesture::Turn { index, .. }) = g;
         set_state(self, |e| e.width_point = Some(index))?;
         self.begin_interaction("Variable width")?;
         self.tool.gesture = Gesture::Vector(super::VGesture::Width(g));
@@ -330,6 +354,30 @@ impl Session {
                     put_profile(doc, id, Some(&prof))
                 })?;
                 WidthGesture::Slide { index, moved: true }
+            }
+            WidthGesture::Turn { index, .. } => {
+                self.preview(|doc, _| {
+                    let Some(st) = stroked(doc, id) else { return Ok(()) };
+                    let mut prof = profile_of(doc, id);
+                    let Some(t) = prof.points.get(index).map(|q| q.t) else { return Ok(()) };
+                    let near = |a: &(Point, Vec2)| (a.0 - lp).hypot();
+                    let Some((q, n)) = st.lines.iter().filter_map(|l| l.at(t)).min_by(|a, b| near(a).total_cmp(&near(b))) else { return Ok(()) };
+                    // Seen from the point, the pointer's direction against the normal is the turn.
+                    let v = lp - q;
+                    let v = if v.dot(n) < 0.0 { -v } else { v };
+                    if v.hypot() > 1e-9 {
+                        let mut a = (-v.dot(Vec2::new(n.y, -n.x))).atan2(v.dot(n)).to_degrees();
+                        // Shift: 15 degree steps; Ctrl/Cmd: whole degrees.
+                        if ev.shift {
+                            a = (a / 15.0).round() * 15.0;
+                        } else if ev.cmd {
+                            a = a.round();
+                        }
+                        prof.set_angle(index, a);
+                    }
+                    put_profile(doc, id, Some(&prof))
+                })?;
+                WidthGesture::Turn { index, moved: true }
             }
             WidthGesture::Size { index, added, side, .. } => {
                 // A handle keeps its side; a point being added widens the side the pointer is on.
@@ -365,7 +413,10 @@ impl Session {
     /// Release: a drag (or a click that added a point) is one undo step.
     pub(crate) fn width_up(&mut self, g: WidthGesture) -> Result<()> {
         match g {
-            WidthGesture::Slide { moved: true, .. } | WidthGesture::Size { moved: true, .. } | WidthGesture::Size { added: Some(_), .. } => {
+            WidthGesture::Slide { moved: true, .. }
+            | WidthGesture::Size { moved: true, .. }
+            | WidthGesture::Size { added: Some(_), .. }
+            | WidthGesture::Turn { moved: true, .. } => {
                 self.commit_interaction()
             }
             _ => self.cancel_interaction(),

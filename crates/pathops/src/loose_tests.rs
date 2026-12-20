@@ -250,7 +250,7 @@ fn a_wide_line_ending_on_the_outline_does_not_show_past_it() {
     net.segments[3] = Segment::line(3, 4);
     net.segments.push(Segment::line(4, 0));
     net.regions[0].loops = vec![vec![0, 1, 2, 3, 5]];
-    let wide = figcraft_doc::WidthProfile { points: [0.0, 1.0].iter().map(|t| figcraft_doc::WidthPoint { t: *t, scale: 10.0, bias: 0.0 }).collect() };
+    let wide = figcraft_doc::WidthProfile { points: [0.0, 1.0].iter().map(|t| figcraft_doc::WidthPoint::new(*t, 10.0)).collect() };
     let props = StrokeProps {
         weight: 4.0,
         align: StrokeAlign::Inside,
