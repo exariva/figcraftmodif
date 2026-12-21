@@ -9,6 +9,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod anim;
+pub mod blur_fx;
 pub mod board;
 mod board_code;
 mod board_mindmap;

@@ -29,6 +29,7 @@ pub mod control;
 mod control_async;
 pub mod dialogs;
 pub mod framework;
+mod header_modes;
 pub mod home;
 pub mod i18n;
 pub mod icons;

@@ -782,7 +782,7 @@ fn margin_of(n: &Node, drops: bool) -> f64 {
         })
         .map(finite)
         .fold(0.0, f64::max);
-    layer + others
+    layer + finite(n.blur_fx_reach()) + others
 }
 
 /// Everything node `id` can paint, in page coordinates: its paint bounds, effects and glyphs of
@@ -809,6 +809,7 @@ fn shadows_only(n: &Node) -> bool {
     n.opacity >= 0.999
         && matches!(n.blend, BlendMode::Normal | BlendMode::PassThrough)
         && !n.isolates_children()
+        && n.blur_fx_live().is_none()
         && n.effects
             .iter()
             .filter(|e| e.visible)
@@ -839,6 +840,7 @@ fn needs_layer(n: &Node) -> bool {
         || !n.transparency.is_empty()
         || !matches!(n.blend, BlendMode::Normal | BlendMode::PassThrough)
         || n.effects.iter().any(|e| e.visible)
+        || n.blur_fx_live().is_some()
         || n.isolates_children()
 }
 
@@ -1116,7 +1118,8 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         // Kept apart, the backdrop isn't in the layer yet: the shadows are cast from the content
         // with the layer effects it will get (a copy only when it gets some).
         let layer_fx =
-            n.effects.iter().any(|e| e.visible && matches!(e.kind, EffectKind::LayerBlur(_) | EffectKind::Noise(_) | EffectKind::Texture(_)));
+            n.effects.iter().any(|e| e.visible && matches!(e.kind, EffectKind::LayerBlur(_) | EffectKind::Noise(_) | EffectKind::Texture(_)))
+            || n.blur_fx_live().is_some();
         let content = (casts && layer_fx).then(|| {
             let mut c = layer.clone();
             layer_effects(ctx, &mut c, n, id, lxf);
@@ -1219,6 +1222,10 @@ fn layer_effects(ctx: &Ctx, layer: &mut Pixmap, n: &Node, id: NodeId, lxf: Affin
             _ => {}
         }
     }
+    // The dedicated Blur tool's blur (T30), after the effects above. Separate from the Layer blur.
+    if let Some(b) = n.blur_fx_live() {
+        crate::blur_fx::apply(layer, &b, (n.width, n.height), lxf, ctx.scale);
+    }
 }
 
 fn draw_outline(ctx: &Ctx, pix: &mut Pixmap, n: &Node, xf: Affine, depth: usize) {
@@ -1286,7 +1293,7 @@ fn fill_vector_regions(ctx: &Ctx, pix: &mut Pixmap, n: &Node, network: &figcraft
 fn snapping_box(n: &Node) -> Option<Rect> {
     let boxed = matches!(n.kind, NodeKind::Rectangle | NodeKind::Frame) && n.corners.uniform() == Some(0.0);
     let filled = n.fills.iter().any(|p| p.visible && p.opacity > 0.0);
-    let bare = !n.has_visible_stroke() && n.children.is_empty() && !n.effects.iter().any(|e| e.visible);
+    let bare = !n.has_visible_stroke() && n.children.is_empty() && !n.effects.iter().any(|e| e.visible) && n.blur_fx_live().is_none();
     if !(boxed && filled && bare && n.visible && !n.is_mask && n.opacity > 0.0 && n.transparency.is_empty() && lod::axis_aligned(n.transform)) {
         return None;
     }

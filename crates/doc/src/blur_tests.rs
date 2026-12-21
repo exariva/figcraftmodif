@@ -30,7 +30,7 @@ fn progressive_fields_round_trip() {
 #[test]
 fn hostile_blur_values_are_made_safe() {
     let b =
-        Blur { radius: f64::INFINITY, blur_type: BlurType::Progressive, start_radius: -5.0, start: (f64::NAN, 1e9), end: (f64::NEG_INFINITY, 0.5) }
+        Blur { radius: f64::INFINITY, blur_type: BlurType::Progressive, start_radius: -5.0, start: (f64::NAN, 1e9), end: (f64::NEG_INFINITY, 0.5), ..Blur::default() }
             .sanitized();
     assert_eq!((b.radius, b.start_radius), (0.0, 0.0));
     assert_eq!((b.start, b.end), ((0.5, 1000.0), (0.5, 0.5)));

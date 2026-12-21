@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use figcraft_engine::cmd::image;
+use figcraft_engine::cmd::{image, textlink};
 use figcraft_engine::{Session, file_access};
 use figcraft_ui_egui::FigApp;
 use serde_json::json;
@@ -113,9 +113,14 @@ impl Watch {
             }
         }
         self.revisions = revisions(&fig.session);
+        // Linked text files (T28): the layers show "changed" and wait for the Update button.
+        if textlink::poll(&fig.session, disk) {
+            repaint(fig, ctx);
+        }
         self.show_new_errors(fig);
-        // The open files, and the images of the shown one being edited elsewhere.
-        let paths: Vec<_> = fig.session.docs.iter().filter_map(|d| d.path.clone()).chain(image::edit_paths(&fig.session)).collect();
+        // The open files, the images of the shown one being edited elsewhere, and the linked text files.
+        let linked_text = textlink::watch_paths(&fig.session).into_iter().map(|p| p.to_string_lossy().into_owned());
+        let paths: Vec<_> = fig.session.docs.iter().filter_map(|d| d.path.clone()).chain(image::edit_paths(&fig.session)).chain(linked_text).collect();
         let retry_at = next_retry(&fig.session);
         if paths != self.paths || retry_at != self.retry_at {
             // An idle/hidden viewport may not paint for a delayed repaint request. The metadata

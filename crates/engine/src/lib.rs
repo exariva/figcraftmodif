@@ -818,6 +818,8 @@ mod tiff_tests;
 #[cfg(test)]
 mod transform_behaviour_tests;
 #[cfg(test)]
+mod transparency_target_tests;
+#[cfg(test)]
 mod trim_join_tests;
 #[cfg(test)]
 mod unknown_params_tests;

@@ -259,8 +259,8 @@ fn blur_target(app: &FigApp, ctx: &egui::Context) -> Option<(NodeId, usize, Effe
     let sel = app.session.selection();
     let [id] = sel.as_slice() else { return None };
     let n = app.session.doc().ok()?.node(*id)?;
-    let (i, e) =
-        n.effects.iter().enumerate().find(|(i, e)| e.visible && e.blur().is_some_and(Blur::is_progressive) && crate::right::effect_open(ctx, *i))?;
+    let _ = ctx;
+    let (i, e) = n.effects.iter().enumerate().find(|(_, e)| e.visible && e.blur().is_some_and(Blur::is_progressive))?;
     Some((*id, i, e.clone()))
 }
 
@@ -636,6 +636,30 @@ pub fn draw(app: &mut FigApp, painter: &egui::Painter) {
         let Some([a, b]) = blur_points(app, id, &e) else { return };
         painter.line_segment([a, b], Stroke::new(2.0, Color32::WHITE));
         painter.line_segment([a, b], Stroke::new(1.0, Color32::from_black_alpha(120)));
+        // A radial blur's outer ring and sharp ring; a tilt-shift's band edges (the start's mirror).
+        if let Some(bl) = e.blur().map(|x| x.sanitized()) {
+            let accent = crate::theme::canvas_accent(painter.ctx());
+            let ring = |r: f32| {
+                painter.circle_stroke(a, r, Stroke::new(2.0, Color32::WHITE));
+                painter.circle_stroke(a, r, Stroke::new(1.0, accent));
+            };
+            let reach = (b - a).length();
+            match bl.blur_type {
+                figcraft_doc::BlurType::Radial => {
+                    ring(reach);
+                    ring(reach * bl.focus as f32);
+                }
+                figcraft_doc::BlurType::Tilt if reach > 1.0 => {
+                    let n = (b - a) / reach;
+                    let side = egui::vec2(-n.y, n.x) * 4000.0;
+                    for k in [-1.0_f32, 1.0, -bl.focus as f32, bl.focus as f32] {
+                        let c = a + (b - a) * k;
+                        painter.line_segment([c - side, c + side], Stroke::new(1.0, accent.gamma_multiply(0.7)));
+                    }
+                }
+                _ => {}
+            }
+        }
         // The start is hollow (least blur), the end filled (most blur by default).
         painter.circle_filled(a, 5.0, Color32::WHITE);
         painter.circle_stroke(a, 5.0, Stroke::new(1.5, crate::theme::canvas_accent(painter.ctx())));

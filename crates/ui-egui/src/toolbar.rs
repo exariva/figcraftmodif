@@ -367,18 +367,7 @@ fn mode_switcher(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, t: &Tokens) {
         (Icon::Timer, tr("Animation")),
         (Icon::Code, tr("Inspect")),
     ];
-    // Animation opens the Motion timeline under the canvas; while it is open it is the mode shown.
-    let active = if app.ui.motion_open {
-        3
-    } else {
-        match app.ui.right_tab {
-            crate::RightTab::Design if drawing(app) => 0,
-            crate::RightTab::Design => 1,
-            crate::RightTab::FitPath => 1,
-            crate::RightTab::Prototype => 2,
-            crate::RightTab::Inspect => 4,
-        }
-    };
+    let active = active_mode(app);
     let seg = Rect::from_min_size(pos2(x, cy - TOOL_CELL / 2.0), vec2(modes.len() as f32 * TOOL_CELL, TOOL_CELL));
     ui.painter().rect_filled(seg, CornerRadius::same(5), t.field);
     for (i, (icon, tip)) in modes.iter().enumerate() {
@@ -403,8 +392,25 @@ fn mode_switcher(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, t: &Tokens) {
     }
 }
 
-/// Mode `i` of the switcher chosen.
-fn pick_mode(app: &mut FigApp, i: usize) {
+/// The switcher's current mode: 0 Draw, 1 Design, 2 Prototype, 3 Animation, 4 Inspect. Shared with the
+/// header's copy of the switcher (`header_modes.rs`, T27).
+pub(crate) fn active_mode(app: &FigApp) -> usize {
+    // Animation opens the Motion timeline under the canvas; while it is open it is the mode shown.
+    if app.ui.motion_open {
+        3
+    } else {
+        match app.ui.right_tab {
+            crate::RightTab::Design if drawing(app) => 0,
+            crate::RightTab::Design => 1,
+            crate::RightTab::FitPath => 1,
+            crate::RightTab::Prototype => 2,
+            crate::RightTab::Inspect => 4,
+        }
+    }
+}
+
+/// Mode `i` of the switcher chosen (also called by the header's copy, `header_modes.rs`, T27).
+pub(crate) fn pick_mode(app: &mut FigApp, i: usize) {
     app.ui.draw_mode = i == 0;
     match i {
         0 => {

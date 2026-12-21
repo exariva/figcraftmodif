@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod arrange;
 pub mod block_shadow;
+pub mod blur_fx;
 pub mod comment;
 pub mod component;
 pub mod contour;
@@ -27,6 +28,7 @@ pub mod structure;
 pub mod styles;
 pub mod swatches;
 pub mod text;
+pub mod textlink;
 pub mod transparency_target;
 pub mod trim_join;
 pub mod variables;
@@ -92,6 +94,7 @@ fn registry() -> &'static Registry {
         list.extend(structure::specs());
         list.extend(contour::specs());
         list.extend(block_shadow::specs());
+        list.extend(blur_fx::specs());
         list.extend(perspective::specs());
         list.extend(fit_path::specs());
         list.extend(generate::specs());
@@ -105,6 +108,7 @@ fn registry() -> &'static Registry {
         list.extend(view::specs());
         list.extend(crate::keymap::specs());
         list.extend(text::specs());
+        list.extend(textlink::specs());
         list.extend(crate::fonts::specs());
         #[cfg(not(target_arch = "wasm32"))]
         list.extend(crate::icons::specs());

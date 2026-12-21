@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(got[1].to_hex(), "2A9D8F");
         assert_eq!(got[2].to_hex(), "FF0000");
         assert!((got[3].a - 0.5).abs() < 0.01);
-        assert_eq!(hexes(&scrape_colors(r#"<rect fill="#E9C46A" stroke='#f4a261'/>"#)), ["E9C46A", "F4A261"]);
+        assert_eq!(hexes(&scrape_colors(r##"<rect fill="#E9C46A" stroke='#f4a261'/>"##)), ["E9C46A", "F4A261"]);
         assert_eq!(hexes(&scrape_colors(r##"{"palette": ["#e76f51", "#264653"], "name": "x"}"##)), ["E76F51", "264653"]);
     }
 

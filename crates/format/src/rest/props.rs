@@ -333,6 +333,8 @@ fn blur(e: &Value, radius: f64) -> Blur {
         start_radius: len(e, "startRadius").unwrap_or(d.start_radius),
         start: e.get("startOffset").and_then(vec2).unwrap_or(d.start),
         end: e.get("endOffset").and_then(vec2).unwrap_or(d.end),
+        ease: d.ease,
+        focus: d.focus,
     }
     .sanitized()
 }

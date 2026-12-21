@@ -16,37 +16,104 @@ use figcraft_geom::Affine;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What a transparency gradient fades: the whole layer, only its fill, or only its stroke.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum MaskTarget {
-    #[default]
-    All,
+/// One part of a layer that a transparency gradient can fade.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaskPart {
     Fill,
     Stroke,
+    /// The shadows the layer casts (drop shadows and glows).
+    Effects,
 }
 
-impl MaskTarget {
-    /// The three, in the order they are offered.
-    pub const ALL: [MaskTarget; 3] = [MaskTarget::All, MaskTarget::Fill, MaskTarget::Stroke];
-
-    /// The name commands and files use.
-    pub fn id(self) -> &'static str {
+impl MaskPart {
+    const fn bit(self) -> u8 {
         match self {
-            MaskTarget::All => "all",
-            MaskTarget::Fill => "fill",
-            MaskTarget::Stroke => "stroke",
+            MaskPart::Fill => 1,
+            MaskPart::Stroke => 2,
+            MaskPart::Effects => 4,
         }
     }
+}
 
-    /// The target called `s` (any case): all (also both), fill, stroke.
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "all" | "both" => Some(MaskTarget::All),
-            "fill" => Some(MaskTarget::Fill),
-            "stroke" | "outline" => Some(MaskTarget::Stroke),
-            _ => None,
+/// What a transparency gradient fades: the whole layer (the default), or a set of its parts (fill, stroke,
+/// effects). The whole layer also fades what is inside it (children, inner shadows); a set of parts fades
+/// only those. Stored as 0 for the whole layer, else one bit per part; all three parts are the whole layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MaskTarget(u8);
+
+#[allow(non_upper_case_globals)]
+impl MaskTarget {
+    pub const All: MaskTarget = MaskTarget(0);
+    pub const Fill: MaskTarget = MaskTarget(1);
+    pub const Stroke: MaskTarget = MaskTarget(2);
+    pub const Effects: MaskTarget = MaskTarget(4);
+    const FULL: u8 = 7;
+
+    fn from_bits(bits: u8) -> MaskTarget {
+        let bits = bits & Self::FULL;
+        MaskTarget(if bits == Self::FULL { 0 } else { bits })
+    }
+
+    /// Whether it is the whole layer.
+    pub fn is_all(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Whether it fades `part` (the whole layer fades every part).
+    pub fn fades(self, part: MaskPart) -> bool {
+        self.0 == 0 || self.0 & part.bit() != 0
+    }
+
+    /// Whether it is a set of parts that holds `part`: not the whole layer.
+    pub fn is_part(self, part: MaskPart) -> bool {
+        self.0 != 0 && self.0 & part.bit() != 0
+    }
+
+    /// This with `part` added, or taken out when it is in. From the whole layer, just that part. With no
+    /// part left, or with every part, it is the whole layer.
+    pub fn toggled(self, part: MaskPart) -> MaskTarget {
+        MaskTarget::from_bits(if self.0 == 0 { part.bit() } else { self.0 ^ part.bit() })
+    }
+
+    /// The name commands and files use: `all`, or the parts joined by `+` (`fill`, `stroke+effects`).
+    pub fn id(self) -> String {
+        if self.0 == 0 {
+            return "all".to_string();
         }
+        let parts = [(MaskPart::Fill, "fill"), (MaskPart::Stroke, "stroke"), (MaskPart::Effects, "effects")];
+        parts.iter().filter(|(p, _)| self.is_part(*p)).map(|(_, name)| *name).collect::<Vec<_>>().join("+")
+    }
+
+    /// The target `s` names (any case): `all` (also `both`), or parts (`fill`, `stroke` or `outline`, `effects` or
+    /// `shadows`) joined by `+`, `,` or a space.
+    pub fn parse(s: &str) -> Option<Self> {
+        let lower = s.trim().to_ascii_lowercase();
+        let mut bits = 0u8;
+        let mut named = false;
+        for word in lower.split(['+', ',', ' ']).filter(|w| !w.is_empty()) {
+            named = true;
+            match word {
+                "all" | "both" => return Some(MaskTarget::All),
+                "fill" => bits |= MaskPart::Fill.bit(),
+                "stroke" | "outline" => bits |= MaskPart::Stroke.bit(),
+                "effects" | "shadows" => bits |= MaskPart::Effects.bit(),
+                _ => return None,
+            }
+        }
+        named.then(|| MaskTarget::from_bits(bits))
+    }
+}
+
+impl Serialize for MaskTarget {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for MaskTarget {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        MaskTarget::parse(&s).ok_or_else(|| serde::de::Error::custom(format!("unknown transparency target `{s}`")))
     }
 }
 
@@ -81,10 +148,15 @@ impl Node {
         Some(self.transparency.remove(i))
     }
 
-    /// Whether some transparency gradient fades only the fill or only the stroke (the layer is then
-    /// drawn in parts).
+    /// Whether some transparency gradient fades only some parts of the layer (not all of it).
     pub fn splits_mask(&self) -> bool {
-        self.transparency_targets.iter().take(self.transparency.len()).any(|t| *t != MaskTarget::All)
+        self.transparency_targets.iter().take(self.transparency.len()).any(|t| !t.is_all())
+    }
+
+    /// Whether some transparency gradient fades only the fill or only the stroke among its parts: the layer
+    /// is then drawn in parts (one that fades only the effects needs no such thing).
+    pub fn splits_layer(&self) -> bool {
+        self.transparency_targets.iter().take(self.transparency.len()).any(|t| t.is_part(MaskPart::Fill) || t.is_part(MaskPart::Stroke))
     }
 }
 
@@ -1041,7 +1113,7 @@ impl Node {
         let moving = || self.effects.iter().filter(|e| e.moves_the_layer());
         let blurs: f64 = moving().filter(|e| matches!(e.kind, EffectKind::LayerBlur(_))).map(|e| effect_reach(e.reach()).powi(2)).sum();
         let texture: f64 = moving().filter(|e| matches!(e.kind, EffectKind::Texture(_))).map(|e| effect_reach(e.reach())).sum();
-        effect_reach(blurs.sqrt()) + texture
+        effect_reach((blurs + self.blur_fx_reach().powi(2)).sqrt()) + texture
     }
 
     /// The page-space area this node paints itself under `world` (its children aside): its box

@@ -72,13 +72,29 @@ fn move_of(pl: &Place) -> Affine {
     Affine::translate(pl.target - pl.reference) * Affine::rotate_about(pl.turn, pl.reference) * Affine::rotate_about(pl.turn_back, pl.centre)
 }
 
+/// Whether the layer's position is set by its parent's auto layout (a move would be undone by it).
+fn in_flow(doc: &Document, id: NodeId) -> bool {
+    let Some(n) = doc.node(id) else { return false };
+    n.parent.and_then(|p| doc.node(p)).is_some_and(|parent| parent.layout.is_some()) && !n.child_layout.absolute
+}
+
+/// How many of the layers before the last are left out because auto layout controls them.
+pub fn skipped(doc: &Document, ids: &[NodeId]) -> usize {
+    let objects = ids.split_last().map_or(&[][..], |(_, rest)| rest);
+    objects.iter().filter(|id| doc.node(**id).is_some_and(|n| n.visible && !n.locked) && in_flow(doc, **id)).count()
+}
+
 /// The objects to place (the layers but the last, those that can move) and the path (the last).
 fn split(doc: &Document, ids: &[NodeId]) -> Result<(Vec<NodeId>, NodeId)> {
     let Some((path, objects)) = ids.split_last() else { return Err(bad(NAME, "select the objects, then the path last")) };
-    // Hidden and locked layers, and the path itself, are left alone.
-    let objects: Vec<NodeId> = objects.iter().copied().filter(|id| id != path && doc.node(*id).is_some_and(|n| n.visible && !n.locked && n.parent.is_some())).collect();
+    // Hidden and locked layers, layers an auto layout places, and the path itself, are left alone.
+    let objects: Vec<NodeId> = objects
+        .iter()
+        .copied()
+        .filter(|id| id != path && doc.node(*id).is_some_and(|n| n.visible && !n.locked && n.parent.is_some()) && !in_flow(doc, *id))
+        .collect();
     if objects.is_empty() {
-        return Err(bad(NAME, "select the objects to place, then the path last"));
+        return Err(bad(NAME, "select the objects to place (not ones an auto layout places), then the path last"));
     }
     if objects.len() > MAX_PLACED {
         return Err(bad(NAME, format!("at most {MAX_PLACED} objects at once")));
@@ -143,7 +159,7 @@ fn apply_move(doc: &mut Document, id: NodeId, m: Affine) -> Result<()> {
 fn copy_of(doc: &mut Document, src: NodeId) -> Result<NodeId> {
     let parent = doc.get(src)?.parent.ok_or_else(|| bad(NAME, "a page cannot be copied"))?;
     let at = doc.index_in_parent(src).map(|x| x + 1);
-    crate::components::copy_in_file(doc, src, parent, at)
+    Ok(crate::components::copy_in_file(doc, src, parent, at)?)
 }
 
 fn fit_to_path(s: &mut Session, p: &Value) -> Result<Value> {

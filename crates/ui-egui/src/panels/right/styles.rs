@@ -96,6 +96,7 @@ fn registry() -> Vec<Def> {
         Def { id: "fill", label: tr("Fill"), icon: Icon::Fill, applies: always, draw: draw_fill },
         Def { id: "stroke", label: tr("Stroke"), icon: Icon::StrokeIcon, applies: always, draw: draw_stroke },
         Def { id: "effects", label: tr("Effects"), icon: Icon::Effects, applies: always, draw: draw_effects },
+        Def { id: "blur", label: tr("Blur"), icon: Icon::Effects, applies: always, draw: draw_blur },
         Def { id: "text", label: tr("Typography"), icon: Icon::Text, applies: has_text, draw: draw_text },
         Def { id: "export", label: tr("Export"), icon: Icon::Export, applies: always, draw: draw_export },
     ]
@@ -425,11 +426,16 @@ pub(crate) fn draw_layout(app: &mut FigApp, ui: &mut Ui, cx: &mut Cx) {
         widgets::separator(ui);
     }
     match cx.points.take() {
-        Some(draw) => draw(app, ui),
+        Some(draw) => {
+            // The panel of the tool chosen (Variable width: its points), above the points' fields.
+            if super::tool_panels::sections(app, ui, &super::tool_panels::Cx { shown, sel }) {
+                widgets::separator(ui);
+            }
+            draw(app, ui)
+        }
         None => {
             crate::section_panel::section(app, ui, shown, sel);
-            if app.session.tool.tool == figcraft_engine::ToolId::Scale {
-                crate::scale_panel::section(app, ui, shown, sel);
+            if super::tool_panels::sections(app, ui, &super::tool_panels::Cx { shown, sel }) {
                 widgets::separator(ui);
             }
             position(app, ui, doc, shown, sel);
@@ -472,12 +478,20 @@ pub(crate) fn draw_stroke(app: &mut FigApp, ui: &mut Ui, cx: &mut Cx) {
 }
 
 pub(crate) fn draw_effects(app: &mut FigApp, ui: &mut Ui, cx: &mut Cx) {
+    if crate::panels::blur_panel::section(app, ui, cx.shown, cx.sel) {
+        widgets::separator(ui);
+    }
     effects(app, ui, cx.shown, cx.sel);
     widgets::separator(ui);
     if crate::selection_cache::every(cx.shown, cx.sel, |n| n.kind.is_frame_like()) {
         grids(app, ui, cx.shown, cx.sel);
         widgets::separator(ui);
     }
+}
+
+/// The Blur panel (task T30): the selection's Blur FX, the second blur next to the Layer blur.
+pub(crate) fn draw_blur(app: &mut FigApp, ui: &mut Ui, cx: &mut Cx) {
+    crate::panels::blur_fx_panel::section(app, ui, cx.shown, cx.sel);
 }
 
 pub(crate) fn draw_text(app: &mut FigApp, ui: &mut Ui, cx: &mut Cx) {

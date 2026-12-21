@@ -209,6 +209,8 @@ fn every_node_field_visited(n: &Node) {
         measurements: _,
         board: _,
         transparency: _,
+        // Follows `transparency`.
+        transparency_targets: _,
     } = n;
 }
 

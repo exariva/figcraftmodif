@@ -274,6 +274,10 @@ pub(crate) fn panel(app: &mut FigApp, ui: &mut Ui) {
         }
         None => widgets::label(ui, tr("Select the objects, then the path last."), t.text_secondary),
     }
+    let skipped = app.session.doc().map_or(0, |d| figcraft_engine::cmd::fit_path::skipped(d, &sel));
+    if skipped > 0 {
+        widgets::label(ui, &format!("{skipped} {}", tr("objects in auto layout frames are left out.")), t.text_secondary);
+    }
     ui.add_space(6.0);
 
     if let Some(v) = toggle(ui, tr("Keep the originals (place copies)"), s.keep_originals) {

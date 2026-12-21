@@ -173,6 +173,8 @@ fn every_node_field_visited(n: &Node) {
         // Not a delta: `encode_one_node` sends a node whose motion differs from its source in full.
         motion: _,
         transparency: _,
+        // Follows `transparency`: a node that differs in it is sent whole.
+        transparency_targets: _,
     } = n;
 }
 

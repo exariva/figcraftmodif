@@ -28,8 +28,10 @@ mod menu;
 pub(crate) mod paints;
 mod stroke;
 mod styles;
+mod tool_panels;
 mod width_panel;
 
+#[allow(unused_imports)]
 pub(crate) use effects::effect_open;
 use effects::{effects, grids};
 use inspect::inspect;
@@ -279,15 +281,18 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
     ui.painter().line_segment([tabs.left_bottom(), tabs.right_bottom()], Stroke::new(1.0, t.border));
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-        if app.session.tool.tool == figcraft_engine::ToolId::Comment {
-            crate::comments::panel(app, ui);
+        // A tool whose panel replaces the whole Design panel on every tab (tool_panels.rs).
+        if let Some(draw) = tool_panels::whole(app, false) {
+            draw(app, ui);
             ui.add_space(80.0);
             return;
         }
         match app.ui.right_tab {
-            // The Frame tool shows the frame presets.
-            RightTab::Design if app.session.tool.tool == figcraft_engine::ToolId::Frame => crate::frame_presets::panel(app, ui),
-            RightTab::Design => styles::design_styled(app, ui),
+            // A tool whose panel replaces the Design tab (the Frame tool: frame presets).
+            RightTab::Design => match tool_panels::whole(app, true) {
+                Some(draw) => draw(app, ui),
+                None => styles::design_styled(app, ui),
+            },
             RightTab::Prototype => crate::proto_panel::prototype(app, ui),
             RightTab::FitPath => crate::panels::fit_path_panel::panel(app, ui),
             RightTab::Inspect => inspect(app, ui),
@@ -329,9 +334,7 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     let shown = crate::selection_cache::moved(ds).filter(|_| ds.text_preview.is_none()).map_or_else(|| doc.clone(), |(b, _)| b);
     let vector_edit = ds.vector_edit.clone();
     if sel.is_empty() {
-        if app.session.tool.tool == figcraft_engine::ToolId::Scale {
-            crate::scale_panel::note_no_selection(ui);
-        }
+        tool_panels::no_selection(app, ui);
         page_section(app, ui, &doc);
         return;
     }
@@ -347,17 +350,15 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     let vector_edit_none = vector_edit.is_none();
     match vector_edit {
         Some(ve) => {
-            // The Variable width tool's panel: its points with exact numbers, above the points' fields.
-            if ve.tool == figcraft_engine::vectoredit::VTool::Width {
-                width_panel::section(app, ui, &shown, &ve);
+            // The panel of the tool chosen (Variable width: its points), above the points' fields.
+            if tool_panels::sections(app, ui, &tool_panels::Cx { shown: &shown, sel: &sel }) {
                 widgets::separator(ui);
             }
             crate::vector_panel::points(app, ui, &shown, &ve)
         }
         None => {
             crate::section_panel::section(app, ui, &shown, &sel);
-            if app.session.tool.tool == figcraft_engine::ToolId::Scale {
-                crate::scale_panel::section(app, ui, &shown, &sel);
+            if tool_panels::sections(app, ui, &tool_panels::Cx { shown: &shown, sel: &sel }) {
                 widgets::separator(ui);
             }
             position(app, ui, &doc, &shown, &sel);
@@ -393,6 +394,9 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     widgets::separator(ui);
     paints(app, ui, &shown, &sel, false, None);
     widgets::separator(ui);
+    if crate::panels::blur_panel::section(app, ui, &shown, &sel) {
+        widgets::separator(ui);
+    }
     effects(app, ui, &shown, &sel);
     widgets::separator(ui);
     crate::selection_colors::section(app, ui, &shown, &sel);

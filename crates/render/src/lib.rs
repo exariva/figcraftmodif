@@ -7,6 +7,7 @@
 
 pub mod backdrop;
 pub mod blur;
+pub mod blur_fx;
 pub mod boolean;
 pub mod dots;
 pub mod draw;
@@ -812,6 +813,8 @@ mod pan_bench_tests;
 #[cfg(test)]
 mod progressive_tests;
 #[cfg(test)]
+mod blur_shapes_tests;
+#[cfg(test)]
 mod real_file_bench_tests;
 #[cfg(test)]
 mod render_depth_tests;
@@ -837,6 +840,8 @@ mod stroke_fringe_tests;
 mod stroke_reach_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transparency_mask_tests;
 #[cfg(test)]
 mod unclipped_spread_tests;
 #[cfg(test)]

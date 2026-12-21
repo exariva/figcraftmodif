@@ -120,6 +120,8 @@ fn left_id(t: LeftTab) -> &'static str {
 fn right_id(t: RightTab) -> &'static str {
     match t {
         RightTab::Design => "design",
+        // The Fit to path tab exists only while its panel is open: it comes back as Design.
+        RightTab::FitPath => "design",
         RightTab::Prototype => "prototype",
         RightTab::Inspect => "inspect",
     }
