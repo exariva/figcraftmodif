@@ -1687,6 +1687,72 @@ fn handle_method(app: &mut FigApp, ctx: &Context, method: &str, p: &Value) -> Re
             if let Some(t) = p.get("playhead").and_then(Value::as_f64) {
                 app.ui.motion.playhead_ms = t.max(0.0);
             }
+            if let Some(w) = p.get("workspace").and_then(Value::as_str) {
+                let ws = crate::workspace::Workspace::parse(w).ok_or_else(|| format!("unknown workspace `{w}` (normal|studio|stripe)"))?;
+                crate::workspace::set_workspace(app, ws);
+            }
+            if let Some(l) = p.get("studioToolbarLayout").and_then(Value::as_str) {
+                app.ui.studio.toolbar_layout = crate::workspace::ToolbarLayout::parse(l)
+                    .ok_or_else(|| format!("unknown studioToolbarLayout `{l}` (vertical|grid|horizontal)"))?;
+            }
+            if let Some(d) = p.get("studioToolbarDock").and_then(Value::as_str) {
+                let dock = crate::workspace::ToolbarDock::parse(d)
+                    .ok_or_else(|| format!("unknown studioToolbarDock `{d}` (left|right|top|bottom|floating)"))?;
+                app.ui.studio.dock_toolbar(dock);
+            }
+            if let Some(sc) = p.get("studioScale").and_then(Value::as_f64) {
+                app.ui.studio.ui_scale = (sc as f32).clamp(0.85, 1.4);
+            }
+            if let Some(v) = p.get("studioToolbarPos") {
+                if v.is_null() {
+                    app.ui.studio.reset_toolbar();
+                } else if let Some(a) = v.as_array() {
+                    let x = a.first().and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let y = a.get(1).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    app.ui.studio.toolbar_dock = crate::workspace::ToolbarDock::Floating;
+                    app.ui.studio.toolbar_offset = Some(egui::vec2(x, y));
+                }
+            }
+            if let Some(on) = p.get("studioMenuBar").and_then(Value::as_bool) {
+                app.ui.studio.show_menu_bar = on;
+            }
+            if let Some(on) = p.get("studioPropertyBar").and_then(Value::as_bool) {
+                app.ui.studio.show_property_bar = on;
+            }
+            if let Some(on) = p.get("studioToolbar").and_then(Value::as_bool) {
+                app.ui.studio.show_toolbar = on;
+            }
+            if let Some(on) = p.get("studioStatusBar").and_then(Value::as_bool) {
+                app.ui.studio.show_status_bar = on;
+            }
+            if let Some(on) = p.get("studioRightPanel").and_then(Value::as_bool) {
+                app.ui.studio.show_right_panel = on;
+            }
+            if let Some(on) = p.get("studioFocusMode").and_then(Value::as_bool)
+                && on != app.ui.studio.focus_mode
+            {
+                crate::workspace::toggle_focus_mode(app, ctx);
+            }
+            if let Some(fk) = p.get("studioFocusKeep").and_then(Value::as_object) {
+                if let Some(b) = fk.get("menuBar").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_menu_bar = b;
+                }
+                if let Some(b) = fk.get("propertyBar").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_property_bar = b;
+                }
+                if let Some(b) = fk.get("toolbar").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_toolbar = b;
+                }
+                if let Some(b) = fk.get("statusBar").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_status_bar = b;
+                }
+                if let Some(b) = fk.get("layers").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_layers = b;
+                }
+                if let Some(b) = fk.get("dockers").and_then(Value::as_bool) {
+                    app.ui.studio.focus_keep_dockers = b;
+                }
+            }
             Ok(app.inspect())
         }
         "ui.render" => {

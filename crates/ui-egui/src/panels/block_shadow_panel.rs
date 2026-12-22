@@ -6,11 +6,11 @@ use egui::{Id, Ui, vec2};
 use figcraft_doc::{Document, NodeId};
 use serde_json::{Value, json};
 
+use crate::FigApp;
 use crate::i18n::tr;
 use crate::right::row;
 use crate::theme::Tokens;
 use crate::widgets::{self, FieldEdit, Lead};
-use crate::FigApp;
 
 /// A number field: the edit (a typed value, or a scrub and whether it ended).
 fn number(ui: &mut Ui, id: &str, value: f64, suffix: &str, width: f32, step: f64) -> Option<FieldEdit> {
@@ -67,7 +67,13 @@ pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
         widgets::paint_swatch(ui.painter(), rect, &figcraft_color::Paint::solid(shown));
         ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
         let w = (ui.available_width() - 8.0).max(60.0);
-        if let Some(h) = widgets::text_field_inline(ui, Id::unique(("block_shadow", "color")), &color, egui::Rect::from_min_size(ui.cursor().min, vec2(w, 24.0)), crate::theme::regular(11.0)) {
+        if let Some(h) = widgets::text_field_inline(
+            ui,
+            Id::unique(("block_shadow", "color")),
+            &color,
+            egui::Rect::from_min_size(ui.cursor().min, vec2(w, 24.0)),
+            crate::theme::regular(11.0),
+        ) {
             if figcraft_color::Color::parse_css(h.trim()).is_some() {
                 update(app, *id, "color", json!(h.trim()), None);
             }

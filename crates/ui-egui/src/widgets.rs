@@ -173,6 +173,35 @@ pub fn scrubbed(from: f64, amount: f64, quantum: f64) -> f64 {
     if quantum > 0.0 && quantum.is_finite() { stepped(from, (amount / quantum).round(), quantum) } else { from }
 }
 
+/// Snapping quantum for a scrub drag based on modifier keys:
+/// - `Shift` (alone): snaps to `±10` steps.
+/// - `Ctrl`/`Cmd` (alone): snaps to `±5` steps.
+/// - `Alt` (when `fine_on_alt`): fine `0.1` step precision.
+/// - Both `Ctrl` and `Shift`: snaps to `±10` steps (rounded to exact multiples).
+pub fn scrub_quantum(step: f64, shift: bool, ctrl: bool, alt: bool) -> f64 {
+    if shift {
+        step * 10.0
+    } else if ctrl {
+        step * 5.0
+    } else if alt {
+        step * 0.1
+    } else {
+        step
+    }
+}
+
+/// Snap a scrubbed value to exact multiples of `quantum` when Ctrl/Shift snapping is held.
+pub fn scrub_snapped(from: f64, amount: f64, step: f64, shift: bool, ctrl: bool, alt: bool) -> f64 {
+    let q = scrub_quantum(step, shift, ctrl, alt);
+    if (shift || ctrl) && q > 0.0 && q.is_finite() {
+        let raw = from + amount;
+        let snapped = (raw / q).round() * q;
+        if snapped.is_finite() { snapped } else { from }
+    } else {
+        scrubbed(from, amount, q)
+    }
+}
+
 /// The shared label-scrub gesture, including changing modifier rates and raw edge motion.
 /// Callers supply the hit area and apply live values until the final `Scrub(_, true)`. `fine_on_alt`:
 /// Alt gives tenths (off where Alt is what makes the drag a scrub at all).
@@ -185,7 +214,7 @@ pub(crate) fn scrub(ui: &Ui, id: Id, response: &Response, value: Option<f64>, st
         let began = response.drag_started();
         let (v0, mut amount, last_speed, last_rise): (f64, f64, &'static str, f64) =
             ui.data(|d| d.get_temp(scrub_id)).filter(|_| !began).unwrap_or((v, 0.0, "", 0.0));
-        let (dx, rise, shift, alt) = ui.input(|i| {
+        let (dx, rise, shift, ctrl, alt) = ui.input(|i| {
             let p = &i.pointer;
             // As it begins: all the way from the press (a drag is one only after a few points).
             let moved = if began { p.hover_pos().zip(p.press_origin()).map_or(0.0, |(at, from)| at.x - from.x) } else { p.delta().x };
@@ -198,7 +227,13 @@ pub(crate) fn scrub(ui: &Ui, id: Id, response: &Response, value: Option<f64>, st
             // from the window this frame, the pointer's last position still counts (a move and
             // the leaving in one frame); None once egui has no position for it.
             let rise = p.hover_pos().or(p.interact_pos()).zip(p.press_origin()).map(|(at, from)| f64::from(from.y - at.y));
-            (f64::from(if at_edge { raw } else { moved }), rise, i.modifiers.shift, i.modifiers.alt && fine_on_alt)
+            (
+                f64::from(if at_edge { raw } else { moved }),
+                rise,
+                i.modifiers.shift,
+                i.modifiers.command || i.modifiers.ctrl,
+                i.modifiers.alt && fine_on_alt,
+            )
         });
         // Gone from the window (egui says so, the button still down), the pointer keeps the speed
         // it had rather than falling back to the usual one.
@@ -208,15 +243,15 @@ pub(crate) fn scrub(ui: &Ui, id: Id, response: &Response, value: Option<f64>, st
         if response.dragged() {
             let frame = ui.ctx().cumulative_frame_nr();
             ui.data_mut(|d| d.insert_temp(scrubbing_id(), frame));
-            amount += scrub_amount(dx, step, shift, alt) * speed;
+            let delta = scrub_amount(dx, step, shift, alt) * speed;
+            amount += if ctrl && !shift && !alt { delta * 2.0 } else { delta };
             // A change of speed is said once (not the usual speed a scrub starts at).
             if notice != last_speed && !(last_speed.is_empty() && speed == 1.0) {
                 ui.data_mut(|d| d.insert_temp(scrub_notice_id(), notice));
             }
             ui.data_mut(|d| d.insert_temp(scrub_id, (v0, amount, notice, rise)));
         }
-        let quantum = if alt { step * 0.1 } else { step };
-        return Some(FieldEdit::Scrub(scrubbed(v0, amount, quantum), response.drag_stopped()));
+        return Some(FieldEdit::Scrub(scrub_snapped(v0, amount, step, shift, ctrl, alt), response.drag_stopped()));
     }
     None
 }

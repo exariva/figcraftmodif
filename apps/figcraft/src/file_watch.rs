@@ -120,7 +120,8 @@ impl Watch {
         self.show_new_errors(fig);
         // The open files, the images of the shown one being edited elsewhere, and the linked text files.
         let linked_text = textlink::watch_paths(&fig.session).into_iter().map(|p| p.to_string_lossy().into_owned());
-        let paths: Vec<_> = fig.session.docs.iter().filter_map(|d| d.path.clone()).chain(image::edit_paths(&fig.session)).chain(linked_text).collect();
+        let paths: Vec<_> =
+            fig.session.docs.iter().filter_map(|d| d.path.clone()).chain(image::edit_paths(&fig.session)).chain(linked_text).collect();
         let retry_at = next_retry(&fig.session);
         if paths != self.paths || retry_at != self.retry_at {
             // An idle/hidden viewport may not paint for a delayed repaint request. The metadata

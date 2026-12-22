@@ -313,7 +313,13 @@ impl Session {
         if points.len() < 2 {
             return Ok(());
         }
-        let fitted = fitted_ink_path(points);
+        let ux = self.tool.pencil_ux;
+        let zoom = self.ds().map(|d| d.view.zoom.max(1e-6)).unwrap_or(1.0);
+        let should_close = self.tool.tool == ToolId::Pencil
+            && ux.auto_close
+            && points.len() >= 6
+            && (*points.last().unwrap_or(&points[0]) - points[0]).hypot() * zoom <= ux.close_px;
+        let fitted = fitted_ink_path_with(points, ux.smoothness, should_close);
         let d = fitted.to_svg();
         if matches!(self.tool.tool, ToolId::Marker | ToolId::Highlighter) {
             return self.ink_finish(&d);
@@ -340,10 +346,16 @@ impl Session {
         if let Some(b) = &self.tool.pencil_brush {
             props["brush"] = serde_json::to_value(b).unwrap_or_default();
         }
+        let prev_sel = self.selection();
         self.execute(
             "node.create",
-            &json!({"type": "vector", "path": local.to_svg(), "closed": false, "parent": parent, "name": "Vector", "props": props}),
+            &json!({"type": "vector", "path": local.to_svg(), "closed": should_close, "parent": parent, "name": "Vector", "props": props}),
         )?;
+        if !ux.keep_selected
+            && let Ok(ds) = self.ds_mut()
+        {
+            ds.selection = prev_sel;
+        }
         Ok(())
     }
 
@@ -441,12 +453,20 @@ impl Session {
 /// Fit a curve through the samples without overshooting when a stroke turns back or nearly
 /// follows a straight line (#1741).
 pub(super) fn fitted_ink_path(points: &[Point]) -> figcraft_geom::BezPath {
+    fitted_ink_path_with(points, 0.75, false)
+}
+
+/// Fit a curve with configurable smoothing tolerance and optional closed-loop ending.
+pub(super) fn fitted_ink_path_with(points: &[Point], tolerance: f64, close: bool) -> figcraft_geom::BezPath {
     let mut poly = figcraft_geom::BezPath::new();
     if let Some((first, rest)) = points.split_first() {
         poly.move_to(*first);
         for point in rest {
             poly.line_to(*point);
         }
+        if close {
+            poly.close_path();
+        }
     }
-    figcraft_geom::simplify_path(&poly, 0.75)
+    figcraft_geom::simplify_path(&poly, tolerance.clamp(0.15, 4.0))
 }

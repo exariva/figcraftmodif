@@ -10,9 +10,9 @@
 //! values as 32-bit floats, and a colour type. ACO: a version 1 section (the colours), then usually a version 2
 //! section (the same colours with names); this reads version 2 when there is one.
 
+use crate::Color;
 use crate::palette_io::NamedColor;
 use crate::spaces::{Cmyk, Lab};
-use crate::Color;
 
 /// The most colours or blocks read from one file.
 const MAX_ITEMS: usize = 20_000;
@@ -204,7 +204,9 @@ pub fn parse_aco(data: &[u8]) -> Option<Vec<NamedColor>> {
         }
         let mut section = Vec::new();
         for _ in 0..(count as usize).min(MAX_ITEMS) {
-            let (Some(space), Some(a), Some(b), Some(c), Some(d)) = (r.u16(), r.u16(), r.u16(), r.u16(), r.u16()) else { return Some(if section.is_empty() { best } else { section }) };
+            let (Some(space), Some(a), Some(b), Some(c), Some(d)) = (r.u16(), r.u16(), r.u16(), r.u16(), r.u16()) else {
+                return Some(if section.is_empty() { best } else { section });
+            };
             let name = if version == 2 {
                 match (r.u16(), r.u16()) {
                     (Some(_), Some(n)) => r.name(n as usize).unwrap_or_default(),
@@ -316,7 +318,8 @@ mod tests {
     #[test]
     fn aco_reads_a_version_1_file_and_other_spaces() {
         // Version 1 only: RGB white, then HSB pure red, then CMYK (inverted ink) black, then Lab white.
-        let entries: [(u16, [u16; 4]); 4] = [(0, [65535, 65535, 65535, 0]), (1, [0, 65535, 65535, 0]), (2, [65535, 65535, 65535, 0]), (7, [10000, 0, 0, 0])];
+        let entries: [(u16, [u16; 4]); 4] =
+            [(0, [65535, 65535, 65535, 0]), (1, [0, 65535, 65535, 0]), (2, [65535, 65535, 65535, 0]), (7, [10000, 0, 0, 0])];
         let mut file = 1u16.to_be_bytes().to_vec();
         file.extend_from_slice(&(entries.len() as u16).to_be_bytes());
         for (space, v) in entries {

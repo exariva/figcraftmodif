@@ -100,7 +100,11 @@ pub fn downscale(pixels: &[[u8; 4]], width: usize, height: usize, long_side: usi
                     n += 1;
                 }
             }
-            out.push(if alpha == 0 || n == 0 { [0, 0, 0, 0] } else { [(sum[0] / alpha) as u8, (sum[1] / alpha) as u8, (sum[2] / alpha) as u8, (alpha / n) as u8] });
+            out.push(if alpha == 0 || n == 0 {
+                [0, 0, 0, 0]
+            } else {
+                [(sum[0] / alpha) as u8, (sum[1] / alpha) as u8, (sum[2] / alpha) as u8, (alpha / n) as u8]
+            });
         }
     }
     (out, nw, nh)

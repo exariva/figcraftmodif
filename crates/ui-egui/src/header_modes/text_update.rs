@@ -9,9 +9,9 @@ use figcraft_doc::NodeId;
 use figcraft_engine::cmd::textlink;
 use serde_json::json;
 
+use crate::FigApp;
 use crate::i18n::tr;
 use crate::theme::{self, Tokens};
-use crate::FigApp;
 
 /// The button's width: "Update" and a count, in the strip's 12 pt type.
 pub(super) const CHIP_W: f32 = 84.0;
@@ -30,7 +30,7 @@ pub(super) fn chip(app: &mut FigApp, ui: &mut Ui, t: &Tokens, bar: Rect, right: 
     let resp = ui
         .interact(r, ui.scope_id().with("text_update_chip"), Sense::click())
         .on_hover_text(tr("Linked text files changed on disk: click to update them"));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     let fill = if resp.hovered() { t.hover } else { t.field };
     ui.painter().rect_filled(r, CornerRadius::same(5), fill);
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, &label, theme::semibold(12.0), t.accent_text);

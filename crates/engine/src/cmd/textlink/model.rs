@@ -99,7 +99,11 @@ impl Link {
         Some(Link {
             path: v.get("path")?.as_str()?.to_string(),
             rel: v.get("rel").and_then(Value::as_str).map(str::to_string),
-            stamp: StampRec { len: v.get("len")?.as_u64()?, modified: v.get("mtime").and_then(Value::as_u64), identity: v.get("id").and_then(Value::as_u64) },
+            stamp: StampRec {
+                len: v.get("len")?.as_u64()?,
+                modified: v.get("mtime").and_then(Value::as_u64),
+                identity: v.get("id").and_then(Value::as_u64),
+            },
             hash: num("hash")?,
             local: num("local")?,
             mode: v.get("mode").and_then(Value::as_str).and_then(Mode::parse).unwrap_or(Mode::Source),

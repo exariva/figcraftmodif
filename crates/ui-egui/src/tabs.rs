@@ -131,8 +131,16 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             motion.opening.clone()
         });
         let preferred: Vec<f32> = document_tabs.iter().map(|&i| preferred_width(app, i)).collect();
-        // Leave the new-tab button, bell, theme toggle, window controls and a draggable gap free.
-        let room = (rect.max.x - buttons_w - 70.0 - x - 34.0 - BELL_ROOM - crate::header_modes::room(app, rect.width())).max(0.0);
+        // Leave the new-tab button, bell, workspace toggle, theme toggle, window controls and a draggable gap free.
+        let room = (rect.max.x
+            - buttons_w
+            - 70.0
+            - x
+            - 34.0
+            - BELL_ROOM
+            - crate::workspace::room(app, rect.width())
+            - crate::header_modes::room(app, rect.width()))
+        .max(0.0);
         let present_pref: Vec<f32> = app.ui.presents.iter().map(present_tab_width).collect();
         let present_on = app.ui.present.as_ref().and(app.ui.present_active);
         let active_present = present_on.and_then(|id| app.ui.presents.iter().position(|p| p.id == id));
@@ -266,8 +274,10 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
         }
         let theme_r = theme_toggle(app, ui, &t, rect, buttons_w);
         let bell_r = crate::notices::bell(app, ui, &t, theme_r.center() - vec2(BELL_ROOM, 0.0), BAR_BUTTON, BAR_ICON);
-        // T27: the mode switcher, left of the bell; where the free space ends now.
-        let free_end = crate::header_modes::show(app, ui, &t, rect, bell_r.min.x);
+        // Workspace mode switcher (Normal / Studio), immediately before the notifications bell.
+        let ws_left = crate::workspace::header_button(app, ui, &t, rect, bell_r.min.x);
+        // T27: the mode switcher, left of the workspace toggle; where the free space ends now.
+        let free_end = crate::header_modes::show(app, ui, &t, rect, ws_left);
         if app.ui.title_bar != TitleBar::Native {
             drag_free_space(ui, rect, nr.max.x, free_end);
         }

@@ -17,7 +17,7 @@ pub(super) fn show(app: &mut FigApp, ui: &mut Ui, t: &Tokens, content: Rect, def
     ui.painter().text(pos2(title.min.x + widgets::PAD, title.center().y), egui::Align2::LEFT_CENTER, def.label, semibold(11.0), t.text);
     ui.painter().hline(title.x_range(), title.max.y, egui::Stroke::new(1.0, t.border));
     let x = Rect::from_center_size(pos2(title.max.x - 16.0, title.center().y), vec2(20.0, 20.0));
-    let resp = ui.interact(x, ui.id().with("docker_close"), Sense::click()).tip(tr("Hide this panel"));
+    let resp = ui.interact(x, ui.scope_id().with("docker_close"), Sense::click()).tip(tr("Hide this panel"));
     if resp.hovered() {
         ui.painter().rect_filled(x, CornerRadius::same(5), t.hover);
     }

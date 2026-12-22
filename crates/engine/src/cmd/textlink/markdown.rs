@@ -276,7 +276,10 @@ fn inline_in(src: &str, depth: u8) -> Vec<Span> {
             i += len + 2;
             continue;
         }
-        if c == '[' && depth == 0 && let Some((label_end, url_end)) = link_at(&ch, i) {
+        if c == '['
+            && depth == 0
+            && let Some((label_end, url_end)) = link_at(&ch, i)
+        {
             flush!();
             let label: String = ch[i + 1..label_end].iter().collect();
             let url: String = ch[label_end + 2..url_end].iter().collect::<String>().trim().to_string();

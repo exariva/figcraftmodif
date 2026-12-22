@@ -195,6 +195,164 @@ impl Tokens {
         }
     }
 
+    /// Stripe-inspired light palette (#635BFF accent, clean slate background, crisp subtle borders).
+    pub fn stripe_light() -> Self {
+        Self {
+            dark: false,
+            bg: Color32::from_rgb(0xF6, 0xF8, 0xFA),
+            panel: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            canvas: Color32::from_rgb(0xEB, 0xEE, 0xF5),
+            border: Color32::from_rgb(0xE2, 0xE8, 0xF0),
+            border_strong: Color32::from_rgb(0xCD, 0xD5, 0xE0),
+            text: Color32::from_rgb(0x0A, 0x25, 0x40),
+            text_secondary: Color32::from_rgb(0x42, 0x54, 0x66),
+            text_tertiary: Color32::from_rgb(0x88, 0x98, 0xAA),
+            icon: Color32::from_rgb(0x42, 0x54, 0x66),
+            icon_secondary: Color32::from_rgb(0x88, 0x98, 0xAA),
+            hover: Color32::from_rgb(0xF4, 0xF6, 0xF8),
+            pressed: Color32::from_rgb(0xEB, 0xEE, 0xF5),
+            field: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+            selected_row: Color32::from_rgb(0xF0, 0xF3, 0xFF),
+            accent: Color32::from_rgb(0x63, 0x5B, 0xFF),
+            accent_hover: Color32::from_rgb(0x54, 0x4D, 0xE6),
+            accent_on: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            accent_text: Color32::from_rgb(0x63, 0x5B, 0xFF),
+            field_hover_border: Color32::from_rgb(0xC7, 0xD2, 0xFE),
+            selected_row_child: Color32::from_rgb(0xF5, 0xF7, 0xFF),
+            tab_bar: Color32::from_rgb(0xF6, 0xF8, 0xFA),
+            tab_active: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            shadow: Color32::from_black_alpha(20),
+            menu: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            menu_hover: Color32::from_rgb(0xF0, 0xF3, 0xFF),
+            menu_text: Color32::from_rgb(0x0A, 0x25, 0x40),
+            menu_dim: Color32::from_rgb(0x88, 0x98, 0xAA),
+            ..Self::studio_light()
+        }
+    }
+
+    /// Stripe-inspired dark palette (#635BFF accent, deep midnight navy background, crisp slate panel).
+    pub fn stripe_dark() -> Self {
+        Self {
+            dark: true,
+            bg: Color32::from_rgb(0x0A, 0x25, 0x40),
+            panel: Color32::from_rgb(0x1A, 0x1F, 0x36),
+            canvas: Color32::from_rgb(0x0E, 0x13, 0x22),
+            border: Color32::from_rgb(0x2E, 0x35, 0x52),
+            border_strong: Color32::from_rgb(0x42, 0x4D, 0x70),
+            text: Color32::from_rgb(0xF6, 0xF9, 0xFC),
+            text_secondary: Color32::from_rgb(0xAD, 0xBD, 0xCC),
+            text_tertiary: Color32::from_rgb(0x6B, 0x7C, 0x96),
+            icon: Color32::from_rgb(0xF6, 0xF9, 0xFC),
+            icon_secondary: Color32::from_rgb(0xAD, 0xBD, 0xCC),
+            hover: Color32::from_rgb(0x24, 0x2B, 0x46),
+            pressed: Color32::from_rgb(0x2E, 0x35, 0x52),
+            field: Color32::from_rgb(0x14, 0x19, 0x2D),
+            selected_row: Color32::from_rgb(0x24, 0x29, 0x4E),
+            accent: Color32::from_rgb(0x63, 0x5B, 0xFF),
+            accent_hover: Color32::from_rgb(0x7A, 0x73, 0xFF),
+            accent_on: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            accent_text: Color32::from_rgb(0x7A, 0x73, 0xFF),
+            field_hover_border: Color32::from_rgb(0x4F, 0x46, 0xE5),
+            selected_row_child: Color32::from_rgb(0x1E, 0x24, 0x40),
+            tab_bar: Color32::from_rgb(0x0E, 0x13, 0x22),
+            tab_active: Color32::from_rgb(0x1A, 0x1F, 0x36),
+            shadow: Color32::from_black_alpha(48),
+            menu: Color32::from_rgb(0x1A, 0x1F, 0x36),
+            menu_hover: Color32::from_rgb(0x24, 0x29, 0x4E),
+            menu_text: Color32::from_rgb(0xF6, 0xF9, 0xFC),
+            menu_dim: Color32::from_rgb(0x6B, 0x7C, 0x96),
+            ..Self::studio_dark()
+        }
+    }
+
+    /// Google Material 3 / Workspace-inspired light palette for `Workspace::Studio`.
+    pub fn studio_light() -> Self {
+        Self {
+            dark: false,
+            bg: Color32::from_rgb(0xF8, 0xF9, 0xFA),
+            panel: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            canvas: Color32::from_rgb(0xF1, 0xF3, 0xF4),
+            border: Color32::from_rgb(0xE0, 0xE3, 0xE7),
+            border_strong: Color32::from_rgb(0xC4, 0xC7, 0xC5),
+            text: Color32::from_rgb(0x1F, 0x1F, 0x1F),
+            text_secondary: Color32::from_rgb(0x44, 0x47, 0x46),
+            text_tertiary: Color32::from_rgb(0x74, 0x77, 0x75),
+            icon: Color32::from_rgb(0x44, 0x47, 0x46),
+            icon_secondary: Color32::from_rgb(0x74, 0x77, 0x75),
+            hover: Color32::from_rgb(0xEC, 0xF0, 0xF5),
+            pressed: Color32::from_rgb(0xD3, 0xE3, 0xFD),
+            field: Color32::from_rgb(0xF0, 0xF4, 0xF9),
+            field_hover_border: Color32::from_rgb(0xD2, 0xE3, 0xFC),
+            accent: Color32::from_rgb(0x0B, 0x57, 0xD0),
+            accent_hover: Color32::from_rgb(0x1A, 0x73, 0xE8),
+            accent_on: Color32::WHITE,
+            accent_text: Color32::from_rgb(0x0B, 0x57, 0xD0),
+            selected_row: Color32::from_rgb(0xD3, 0xE3, 0xFD),
+            selected_row_child: Color32::from_rgb(0xE8, 0xF0, 0xFE),
+            component: Color32::from_rgb(0x84, 0x30, 0xCE),
+            component_row: Color32::from_rgb(0xF3, 0xE8, 0xFD),
+            component_row_child: Color32::from_rgb(0xFA, 0xF5, 0xFF),
+            danger: Color32::from_rgb(0xB3, 0x26, 0x1E),
+            success: Color32::from_rgb(0x14, 0x6C, 0x2E),
+            warning: Color32::from_rgb(0xE3, 0x74, 0x00),
+            guide: Color32::from_rgb(0x1A, 0x73, 0xE8),
+            padding_grip: Color32::from_rgb(0xE5, 0x25, 0x92),
+            padding_grip_border: Color32::WHITE,
+            tab_bar: Color32::from_rgb(0xF0, 0xF4, 0xF9),
+            tab_active: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            shadow: Color32::from_black_alpha(32),
+            menu: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            menu_text: Color32::from_rgb(0x1F, 0x1F, 0x1F),
+            menu_hover: Color32::from_rgb(0xE8, 0xF0, 0xFE),
+            menu_dim: Color32::from_rgb(0x74, 0x77, 0x75),
+            focus: Color32::from_rgb(0x0B, 0x57, 0xD0),
+        }
+    }
+
+    /// Google Material 3 / Workspace-inspired dark palette for `Workspace::Studio`.
+    pub fn studio_dark() -> Self {
+        Self {
+            dark: true,
+            bg: Color32::from_rgb(0x1E, 0x1F, 0x20),
+            panel: Color32::from_rgb(0x1E, 0x1F, 0x20),
+            canvas: Color32::from_rgb(0x13, 0x13, 0x14),
+            border: Color32::from_rgb(0x33, 0x35, 0x37),
+            border_strong: Color32::from_rgb(0x44, 0x47, 0x46),
+            text: Color32::from_rgb(0xE3, 0xE3, 0xE3),
+            text_secondary: Color32::from_rgb(0xC4, 0xC7, 0xC5),
+            text_tertiary: Color32::from_rgb(0x8E, 0x91, 0x8F),
+            icon: Color32::from_rgb(0xE3, 0xE3, 0xE3),
+            icon_secondary: Color32::from_rgb(0xA8, 0xAB, 0xA9),
+            hover: Color32::from_rgb(0x2D, 0x2F, 0x31),
+            pressed: Color32::from_rgb(0x00, 0x4A, 0x77),
+            field: Color32::from_rgb(0x28, 0x2A, 0x2C),
+            field_hover_border: Color32::from_rgb(0x44, 0x47, 0x46),
+            accent: Color32::from_rgb(0xA8, 0xC7, 0xFA),
+            accent_hover: Color32::from_rgb(0xD3, 0xE3, 0xFD),
+            accent_on: Color32::from_rgb(0x06, 0x2E, 0x6F),
+            accent_text: Color32::from_rgb(0xA8, 0xC7, 0xFA),
+            selected_row: Color32::from_rgb(0x00, 0x4A, 0x77),
+            selected_row_child: Color32::from_rgb(0x08, 0x38, 0x5A),
+            component: Color32::from_rgb(0xD7, 0xAE, 0xFB),
+            component_row: Color32::from_rgb(0x3B, 0x29, 0x4C),
+            component_row_child: Color32::from_rgb(0x31, 0x23, 0x3F),
+            danger: Color32::from_rgb(0xF2, 0xB8, 0xB5),
+            success: Color32::from_rgb(0x6D, 0xD5, 0x8C),
+            warning: Color32::from_rgb(0xFD, 0xD6, 0x63),
+            guide: Color32::from_rgb(0x8A, 0xB4, 0xF8),
+            padding_grip: Color32::from_rgb(0xFF, 0x8B, 0xCB),
+            padding_grip_border: Color32::WHITE,
+            tab_bar: Color32::from_rgb(0x13, 0x13, 0x14),
+            tab_active: Color32::from_rgb(0x28, 0x2A, 0x2C),
+            shadow: Color32::from_black_alpha(110),
+            menu: Color32::from_rgb(0x28, 0x2A, 0x2C),
+            menu_text: Color32::from_rgb(0xE3, 0xE3, 0xE3),
+            menu_hover: Color32::from_rgb(0x00, 0x4A, 0x77),
+            menu_dim: Color32::from_rgb(0x8E, 0x91, 0x8F),
+            focus: Color32::from_rgb(0xA8, 0xC7, 0xFA),
+        }
+    }
+
     pub fn get(ctx: &Context) -> Tokens {
         ctx.data(|d| d.get_temp::<Tokens>(tokens_id())).unwrap_or_else(Tokens::light)
     }
@@ -216,22 +374,63 @@ pub fn apply(ctx: &Context, t: Tokens) {
 /// [`apply`], with egui's own animations (hover fades, openings, smooth scrolling to a target) off
 /// when the system or the preferences ask for reduced motion. Prototype transitions still play.
 pub fn apply_with(ctx: &Context, t: Tokens, reduce_motion: bool) {
+    apply_styled(ctx, t, reduce_motion, false, false, 1.0);
+}
+
+/// Apply tokens with optional Studio / Stripe geometry and text scale refinements.
+pub fn apply_styled(ctx: &Context, t: Tokens, reduce_motion: bool, studio: bool, stripe: bool, scale: f32) {
+    let sc = if studio { scale.clamp(0.85, 1.4) } else { 1.0 };
     ctx.data_mut(|d| d.insert_temp(tokens_id(), t));
-    ctx.set_visuals(visuals(t));
+    let mut vis = visuals(t);
+    if stripe {
+        vis.window_corner_radius = egui::CornerRadius::same(8);
+        vis.menu_corner_radius = egui::CornerRadius::same(8);
+        for w in
+            [&mut vis.widgets.inactive, &mut vis.widgets.hovered, &mut vis.widgets.active, &mut vis.widgets.open, &mut vis.widgets.noninteractive]
+        {
+            w.corner_radius = egui::CornerRadius::same(6);
+        }
+        vis.widgets.inactive.bg_stroke = Stroke::new(1.0, t.border);
+        vis.widgets.hovered.bg_stroke = Stroke::new(1.0, t.border_strong);
+        vis.widgets.active.bg_stroke = Stroke::new(1.5, t.accent);
+        vis.text_cursor.stroke = Stroke::new(1.5, t.accent);
+    } else if studio {
+        vis.window_corner_radius = egui::CornerRadius::same(12);
+        vis.menu_corner_radius = egui::CornerRadius::same(10);
+        for w in
+            [&mut vis.widgets.inactive, &mut vis.widgets.hovered, &mut vis.widgets.active, &mut vis.widgets.open, &mut vis.widgets.noninteractive]
+        {
+            w.corner_radius = egui::CornerRadius::same(8);
+        }
+        vis.widgets.active.bg_stroke = Stroke::new(1.0, t.accent);
+        vis.text_cursor.stroke = Stroke::new(1.5, t.accent);
+    }
+    ctx.set_visuals(vis);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        s.spacing.button_padding = egui::vec2(8.0, 4.0);
-        s.spacing.interact_size = egui::vec2(24.0, 24.0);
+        s.spacing.button_padding = if studio { egui::vec2(10.0, 5.0) } else { egui::vec2(8.0, 4.0) };
+        s.spacing.interact_size = egui::vec2(24.0 * sc, 24.0 * sc);
         s.spacing.menu_margin = egui::Margin::same(8);
         s.spacing.window_margin = egui::Margin::same(12);
-        s.text_styles = [
-            (TextStyle::Small, FontId::new(10.0, FontFamily::Proportional)),
-            (TextStyle::Body, FontId::new(11.0, FontFamily::Proportional)),
-            (TextStyle::Button, FontId::new(11.0, FontFamily::Proportional)),
-            (TextStyle::Heading, FontId::new(13.0, FontFamily::Name("semibold".into()))),
-            (TextStyle::Monospace, FontId::new(11.0, FontFamily::Monospace)),
-        ]
-        .into();
+        s.text_styles = if studio {
+            [
+                (TextStyle::Small, FontId::new(11.0 * sc, FontFamily::Proportional)),
+                (TextStyle::Body, FontId::new(12.5 * sc, FontFamily::Proportional)),
+                (TextStyle::Button, FontId::new(12.5 * sc, FontFamily::Proportional)),
+                (TextStyle::Heading, FontId::new(14.0 * sc, FontFamily::Name("semibold".into()))),
+                (TextStyle::Monospace, FontId::new(12.0 * sc, FontFamily::Monospace)),
+            ]
+            .into()
+        } else {
+            [
+                (TextStyle::Small, FontId::new(10.0, FontFamily::Proportional)),
+                (TextStyle::Body, FontId::new(11.0, FontFamily::Proportional)),
+                (TextStyle::Button, FontId::new(11.0, FontFamily::Proportional)),
+                (TextStyle::Heading, FontId::new(13.0, FontFamily::Name("semibold".into()))),
+                (TextStyle::Monospace, FontId::new(11.0, FontFamily::Monospace)),
+            ]
+            .into()
+        };
         s.interaction.tooltip_delay = 0.4;
         s.animation_time = if reduce_motion { 0.0 } else { ANIMATION_TIME };
         s.scroll_animation = if reduce_motion { egui::style::ScrollAnimation::none() } else { egui::style::ScrollAnimation::default() };

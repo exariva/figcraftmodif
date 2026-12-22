@@ -20,8 +20,9 @@ pub(super) fn soften(p: &mut Pixmap, scale: f64, amount: f64) {
 }
 
 /// A 3 by 3 box mixed in by `amount` percent.
-pub(super) fn smooth(p: &mut Pixmap, amount: f64) {
-    let boxed = box_average(p, 1, 1);
+pub(super) fn smooth(p: &mut Pixmap, amount: f64, scale: f64) {
+    let r = super::edge::step(scale as f32) as usize;
+    let boxed = box_average(p, r, r);
     mix_with(p, &boxed, (amount / 100.0) as f32);
 }
 

@@ -7,10 +7,10 @@ use egui::{Id, Ui};
 use figcraft_doc::{BlurEase, BlurType, Document, Effect, MAX_BLUR_RADIUS, NodeId};
 use serde_json::json;
 
+use crate::FigApp;
 use crate::i18n::tr;
 use crate::right::{menu_item, menu_popup, row};
 use crate::widgets::{self, FieldEdit, Lead};
-use crate::FigApp;
 
 /// The layer's first visible ramped blur: its place in the effect list and the effect.
 pub(crate) fn target(doc: &Document, sel: &[NodeId]) -> Option<(NodeId, usize, Effect)> {
@@ -87,7 +87,15 @@ pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
     // The sharp share (radial and tilt-shift only).
     if b.blur_type != BlurType::Progressive {
         row(ui, 32.0, |ui| {
-            let f = widgets::number_field(ui, Id::unique(("blur_panel", "focus")), Lead::Text(tr("Sharp area")), Some((b.focus * 100.0).round()), "%", col, 1.0);
+            let f = widgets::number_field(
+                ui,
+                Id::unique(("blur_panel", "focus")),
+                Lead::Text(tr("Sharp area")),
+                Some((b.focus * 100.0).round()),
+                "%",
+                col,
+                1.0,
+            );
             match f {
                 Some(FieldEdit::Set(v)) => change(app, id, i, &e, None, &|b2| b2.focus = (v / 100.0).clamp(0.0, 0.95)),
                 Some(FieldEdit::Scrub(v, d)) => change(app, id, i, &e, Some(d), &|b2| b2.focus = (v / 100.0).clamp(0.0, 0.95)),

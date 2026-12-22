@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::CommandSpec;
 use crate::params::req_targets;
+use crate::tools::ToolId;
 use crate::{Result, Session, bad, spec};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -19,11 +20,13 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "blurFx.set",
             "Set blur",
-            "{ids?, kind?, visible?, radius?, amount?, distance?, angle?, center? [x, y], ramp?, startRadius?, start? [x, y], end? [x, y], ease?, focus?, width?, height?, boost?, pins? [{x, y, radius}]} gives the objects a Blur FX or changes the one they have; points are in the object's unit box",
+            "{ids?, kind?, mode? (layer | background), visible?, radius?, amount?, distance?, angle?, center? [x, y], ramp?, startRadius?, start? [x, y], end? [x, y], ease?, focus?, width?, height?, boost?, pins? [{x, y, radius}]} gives the objects a Blur FX or changes the one they have; points are in the object's unit box",
             true,
             blur_set
         ),
         spec!("blurFx.clear", "Remove blur", "{ids?} takes the Blur FX away from the objects", true, blur_clear),
+        // The toolbar's Blur tool. Kept here, next to the commands it uses, not in `view.rs` with the other tools.
+        spec!("tool.blur", "Blur", "{}", false, |s, _| super::view::tool(s, ToolId::Blur)),
     ]
 }
 

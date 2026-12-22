@@ -202,6 +202,8 @@ pub static KEYS: &[Binding] = &[
     k(Tools, "tool.shapeBuilder", &["Shift+M"]),
     k(Tools, "tool.gradient", &["G"]),
     k(Tools, "tool.transparency", &["Y"]),
+    // FigCraft's own: the Blur tool (Blur FX).
+    k(Tools, "tool.blur", &["Shift+B"]),
     // Board tools (on boards only), on keys nothing else uses.
     k(Tools, "tool.sticky", &["Q"]),
     k(Tools, "tool.shape", &["B"]),

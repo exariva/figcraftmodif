@@ -156,6 +156,36 @@ fn a_lens_has_a_radius_and_a_boost_and_reaches_its_radius() {
 }
 
 #[test]
+fn spin_zoom_and_jagged_grow_the_layer_so_their_spread_is_not_cut_off() {
+    let base = BlurFx::default();
+    let zoom = BlurFx { kind: BlurKind::Zoom, amount: 100.0, ..base.clone() };
+    // The far corner of a 100 by 100 box is ~70.7 from the centre; 30 % in spreads it a further 30/70 of that.
+    assert!(zoom.reach_in(100.0, 100.0) > 25.0, "{}", zoom.reach_in(100.0, 100.0));
+    assert!(zoom.reach_in(100.0, 100.0) > zoom.reach_in(10.0, 10.0));
+    let spin = BlurFx { kind: BlurKind::Spin, amount: 100.0, ..base.clone() };
+    assert!(spin.reach_in(100.0, 100.0) > 2.0 + 5.0, "corners sweep outside the box");
+    assert!(spin.reach_in(100.0, 100.0) > spin.reach_in(20.0, 20.0));
+    let jagged = BlurFx { kind: BlurKind::Jagged, width: 6.0, height: 3.0, ..base.clone() };
+    assert!(jagged.reach_in(50.0, 50.0) >= 6.0);
+    assert!(BlurFx { kind: BlurKind::Smart, ..base.clone() }.reach_in(50.0, 50.0) > 0.0);
+    assert!(BlurFx { kind: BlurKind::Directional, ..base }.reach_in(50.0, 50.0) > 0.0);
+}
+
+#[test]
+fn the_mode_defaults_to_layer_and_survives_a_round_trip() {
+    assert_eq!(BlurFx::default().mode, BlurMode::Layer);
+    let none: BlurFx = serde_json::from_str(r#"{"radius":5}"#).unwrap();
+    assert_eq!(none.mode, BlurMode::Layer, "a file from before the mode opens as a layer blur");
+    let back = BlurFx { mode: BlurMode::Background, ..BlurFx::default() };
+    let text = back.to_json();
+    assert!(text.contains("\"background\""), "{text}");
+    assert_eq!(BlurFx::from_json(&text).map(|b| b.mode), Some(BlurMode::Background));
+    for m in BlurMode::ALL {
+        assert!(!m.label().is_empty());
+    }
+}
+
+#[test]
 fn every_kind_uses_something_and_has_a_name() {
     for k in BlurKind::ALL {
         assert!(!k.label().is_empty());

@@ -1,7 +1,7 @@
 //! Blur FX commands: set merges and makes safe, clear takes it away, the Layer blur is left alone.
 
-use figcraft_doc::blur_fx::{BlurKind, MAX_PINS, MAX_RADIUS, PLUGIN_KEY};
 use figcraft_doc::NodeId;
+use figcraft_doc::blur_fx::{BlurKind, MAX_PINS, MAX_RADIUS, PLUGIN_KEY};
 use serde_json::{Value, json};
 
 use super::settings_of;

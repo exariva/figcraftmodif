@@ -249,6 +249,38 @@ fn a_session_with_no_links_has_nothing_to_watch_or_refresh() {
 }
 
 #[test]
+fn a_text_box_takes_a_file_and_keeps_its_size() {
+    let dir = folder("box");
+    let p = dir.join("note.md");
+    save(&p, b"# Hi");
+    let mut s = session();
+    let made = s.execute("text.create", &json!({"text": "", "x": 10, "y": 20, "width": 200})).unwrap();
+    let id = id_of(&made["id"]).unwrap();
+    s.ds_mut().unwrap().doc_mut().get_mut(id).unwrap().plugin_data.insert(BOX_KEY.into(), "1".into());
+    assert!(is_text_box(s.doc().unwrap(), id));
+    let r = s.execute("text.importFile", &json!({"path": p.to_string_lossy(), "target": id})).unwrap();
+    assert_eq!(id_of(&r["id"]).unwrap(), id, "the box itself takes the file, no new layer");
+    assert_eq!(chars(&s, id), "Hi");
+    assert_eq!(state(&s, id), State::Current);
+    assert_eq!(s.doc().unwrap().node(id).unwrap().width, 200.0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_target_that_is_not_text_is_refused() {
+    let dir = folder("target");
+    let p = dir.join("note.txt");
+    save(&p, b"x");
+    let mut s = session();
+    let r = s.execute("rect.create", &json!({"x": 0, "y": 0, "width": 10, "height": 10}));
+    if let Ok(r) = r {
+        let id = id_of(&r["id"]).unwrap();
+        assert!(s.execute("text.importFile", &json!({"path": p.to_string_lossy(), "target": id})).is_err());
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn many_linked_layers_are_checked_quickly_when_nothing_changed() {
     let dir = folder("many");
     let p = dir.join("note.txt");

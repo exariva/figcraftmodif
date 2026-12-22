@@ -22,6 +22,8 @@ use crate::{FigApp, RightTab};
 
 /// Whether the panel is open (the tab shows while it is).
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// Set while the panel is drawn as a docker (so the canvas draws its preview too).
+static SHOWN: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
@@ -59,7 +61,10 @@ fn settings_for(ctx: &Context, key: u64) -> Settings {
 /// closed or the selection cannot be fitted).
 pub(crate) fn preview_boxes(app: &FigApp, ctx: &Context) -> Vec<[Point; 4]> {
     if !is_open() || app.ui.right_tab != RightTab::FitPath {
-        return Vec::new();
+        // As a docker the panel sets SHOWN each frame it is drawn; taking it back here makes it a one-frame flag.
+        if !SHOWN.swap(false, Ordering::Relaxed) {
+            return Vec::new();
+        }
     }
     let sel = app.session.selection();
     let Ok(doc) = app.session.doc() else { return Vec::new() };
@@ -104,7 +109,9 @@ fn number(ui: &mut Ui, label: &str, key: &str, value: f64, unit: &str, (lo, hi):
     let width = widgets::col_width(ui.available_width());
     let mut out = None;
     row(ui, 32.0, |ui| {
-        if let Some(FieldEdit::Set(v) | FieldEdit::Scrub(v, _)) = widgets::number_field(ui, Id::unique(key), Lead::None, Some(value), unit, width, 1.0) {
+        if let Some(FieldEdit::Set(v) | FieldEdit::Scrub(v, _)) =
+            widgets::number_field(ui, Id::unique(key), Lead::None, Some(value), unit, width, 1.0)
+        {
             out = Some(v.clamp(lo, hi));
         }
     });
@@ -135,7 +142,8 @@ fn spacing(ui: &mut Ui, s: &mut Settings) {
         s.end_offset = v;
     }
     if s.spacing == Spacing::Fixed
-        && let Some(v) = pick(ui, tr("Place row at"), &[(PlaceAt::Start, tr("Start")), (PlaceAt::Middle, tr("Middle")), (PlaceAt::End, tr("End"))], s.place_at)
+        && let Some(v) =
+            pick(ui, tr("Place row at"), &[(PlaceAt::Start, tr("Start")), (PlaceAt::Middle, tr("Middle")), (PlaceAt::End, tr("End"))], s.place_at)
     {
         s.place_at = v;
     }
@@ -254,18 +262,30 @@ fn order(ui: &mut Ui, s: &mut Settings) {
     }
 }
 
-/// The panel (the Fit to path tab).
+/// The panel as the Fit to path tab.
 pub(crate) fn panel(app: &mut FigApp, ui: &mut Ui) {
     if !is_open() {
         app.ui.right_tab = RightTab::Design;
         return;
     }
+    draw(app, ui, false);
+}
+
+/// The panel as a docker (Studio workspace and the Dockers style): always shown, no Close button.
+pub(crate) fn docker(app: &mut FigApp, ui: &mut Ui) {
+    SHOWN.store(true, Ordering::Relaxed);
+    draw(app, ui, true);
+}
+
+fn draw(app: &mut FigApp, ui: &mut Ui, docked: bool) {
     let sel = app.session.selection();
     let key = selection_key(&sel);
     let found = app.session.doc().ok().and_then(|d| figcraft_engine::cmd::fit_path::summary(d, &sel));
     let mut s = settings_for(ui.ctx(), key);
 
-    widgets::section_header(ui, tr("Fit objects to path"), &[], false);
+    if !docked {
+        widgets::section_header(ui, tr("Fit objects to path"), &[], false);
+    }
     let t = Tokens::get(ui.ctx());
     match found {
         Some((n, kind)) => {
@@ -308,7 +328,9 @@ pub(crate) fn panel(app: &mut FigApp, ui: &mut Ui) {
     row(ui, 32.0, |ui| {
         apply = widgets::button(ui, tr("Apply"), true, ready).clicked();
         reset = widgets::button(ui, tr("Reset"), false, true).clicked();
-        done = widgets::button(ui, tr("Close"), false, true).clicked();
+        if !docked {
+            done = widgets::button(ui, tr("Close"), false, true).clicked();
+        }
     });
     if reset {
         s = Settings::default();

@@ -46,6 +46,9 @@ pub mod width;
 mod width_tests;
 #[cfg(test)]
 mod width_v2_tests;
+pub mod width_pro;
+#[cfg(test)]
+mod width_pro_tests;
 
 use figcraft_doc::{BoolOp, StrokeAlign, StrokeCap, StrokeJoin, StrokeProps, VectorNetwork, WindingRule};
 use figcraft_geom::kurbo::{self, BezPath, Cap, Join, PathEl, PathSeg, Point, Shape, Vec2};

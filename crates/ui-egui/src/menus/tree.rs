@@ -256,7 +256,7 @@ pub(super) fn submenu_at<R>(ui: &mut Ui, options: SubmenuOptions<'_>, add: impl 
     let at = level_at(ui);
     let aim = aiming(ui);
     let w = ui.available_width();
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(w, MENU_ROW_H), Sense::click());
     // The keyboard and clicks open it at once; hovering after a moment.
     if resp.has_focus() || resp.clicked() {
         set_open(ui.ctx(), at.root, &at.path, Some(key));
@@ -300,18 +300,18 @@ pub(super) fn submenu_at<R>(ui: &mut Ui, options: SubmenuOptions<'_>, add: impl 
 
 /// A thin line between groups of menu items.
 pub(crate) fn separator(ui: &mut Ui) {
-    ui.add_space(4.0);
+    ui.add_space(2.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, Color32::from_white_alpha(30)));
-    ui.add_space(4.0);
+    ui.add_space(2.0);
 }
 
 /// A menu panel drawing menu level `at`.
 pub(super) fn menu_frame<R>(ui: &mut Ui, t: &Tokens, at: At, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::NONE
         .fill(t.menu)
-        .corner_radius(CornerRadius::same(13))
-        .inner_margin(egui::Margin::same(8))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(6))
         .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(60) })
         .show(ui, |ui| {
             // As wide as its widest row asked for (labels run longer in some languages).
@@ -378,7 +378,7 @@ pub(super) fn vertical_bounds(ctx: &egui::Context) -> Rect {
 }
 
 /// A menu's narrowest width.
-const MENU_W: f32 = 240.0;
+const MENU_W: f32 = 250.0;
 
 /// Where a menu remembers the width its rows need (its frame's ui), per language.
 fn width_key(ui: &Ui) -> Id {
@@ -403,7 +403,7 @@ pub(crate) fn item(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool, chec
 #[allow(clippy::too_many_arguments)]
 pub(super) fn indented_item(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool, checked: bool, locked: bool, indent: f32, t: &Tokens) -> bool {
     let w = ui.available_width();
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(w, MENU_ROW_H), Sense::click());
     a11y::menu_item(&resp, label, shortcut, checked.then_some(true));
     if !enabled {
         a11y::disabled(&resp);
@@ -419,13 +419,13 @@ pub(super) fn indented_item(ui: &mut Ui, label: &str, shortcut: &str, enabled: b
     }
     let col = if enabled { t.menu_text } else { t.menu_dim };
     if checked {
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(12.0, 12.0)), Icon::Check, col);
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(13.0, 13.0)), Icon::Check, col);
     } else if locked {
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(12.0, 12.0)), Icon::Lock, col);
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(13.0, 13.0)), Icon::Lock, col);
     }
-    let galley = ui.painter().layout_no_wrap(label.to_string(), regular(12.0), col);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), regular(12.5), col);
     let keys = (!shortcut.is_empty())
-        .then(|| ui.painter().layout_no_wrap(pretty_shortcut(shortcut), regular(12.0), if hov { t.menu_text } else { t.menu_dim }));
+        .then(|| ui.painter().layout_no_wrap(pretty_shortcut(shortcut), regular(12.5), if hov { t.menu_text } else { t.menu_dim }));
     need_width(ui, 28.0 + indent + galley.size().x + keys.as_ref().map_or(8.0, |k| 16.0 + k.size().x + 10.0));
     let text_rect = Rect::from_min_max(pos2(r.min.x + 28.0 + indent, r.min.y), pos2(r.max.x - 8.0, r.max.y));
     ui.painter().with_clip_rect(text_rect).galley(pos2(text_rect.min.x, r.center().y - galley.size().y / 2.0), galley, col);
@@ -439,8 +439,8 @@ fn paint_submenu_row(ui: &mut Ui, r: Rect, label: &str, highlight: bool, t: &Tok
     if highlight {
         ui.painter().rect_filled(r, CornerRadius::same(5), t.menu_hover);
     }
-    let galley = ui.painter().layout_no_wrap(label.to_string(), regular(12.0), t.menu_text);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), regular(12.5), t.menu_text);
     need_width(ui, 28.0 + galley.size().x + 28.0);
     ui.painter().galley(pos2(r.min.x + 28.0, r.center().y - galley.size().y / 2.0), galley, t.menu_text);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 12.0, r.center().y), vec2(12.0, 12.0)), Icon::ChevronRight, t.menu_text);
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 13.0, r.center().y), vec2(13.0, 13.0)), Icon::ChevronRight, t.menu_text);
 }

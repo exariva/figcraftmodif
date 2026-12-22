@@ -14,6 +14,7 @@
 //!
 //! `plan/tracedraw-dockers.md` lists every TraceDraw docker and which ones FigCraft has.
 
+mod effect_dockers;
 mod follow;
 mod front;
 mod plus;
@@ -21,6 +22,7 @@ mod registry;
 mod saved;
 mod slide;
 mod strip;
+mod studio_dockers;
 #[cfg(test)]
 mod tests;
 
@@ -60,7 +62,7 @@ fn split(full: Rect, mirrored: bool) -> (Rect, Rect) {
 }
 
 /// Draw the panel body (under the people / present / share bar): the docker in front, and the strip.
-pub(super) fn body(app: &mut FigApp, ui: &mut Ui) {
+pub(super) fn body(app: &mut FigApp, ui: &mut Ui, allow_style_switch: bool) {
     let t = Tokens::get(ui.ctx());
     let defs = registry::registry();
     let mut saved = Saved::load(ui.ctx());
@@ -71,11 +73,22 @@ pub(super) fn body(app: &mut FigApp, ui: &mut Ui) {
 
     let full = ui.available_rect_before_wrap();
     let mirrored = app.ui.mirrored;
-    let (strip_rect, content) = split(full, mirrored);
+    let is_stripe = app.ui.workspace.is_stripe();
+    if is_stripe {
+        ui.painter().rect_filled(full, CornerRadius::ZERO, t.bg);
+    }
+    let (strip_rect, mut content) = split(full, mirrored);
     ui.allocate_rect(full, Sense::hover());
-    ui.painter().rect_filled(strip_rect, CornerRadius::ZERO, t.hover.gamma_multiply(0.4));
+    ui.painter().rect_filled(strip_rect, CornerRadius::ZERO, if is_stripe { t.panel } else { t.hover.gamma_multiply(0.4) });
     let line_x = if mirrored { strip_rect.max.x } else { strip_rect.min.x };
     ui.painter().vline(line_x, full.y_range(), egui::Stroke::new(1.0, t.border));
+
+    if is_stripe {
+        let card = content.shrink(6.0);
+        ui.painter().rect_filled(card, CornerRadius::same(8), t.panel);
+        ui.painter().rect_stroke(card, CornerRadius::same(8), egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        content = card.shrink(2.0);
+    }
 
     let mut acts: Vec<Act> = Vec::new();
     if let Some(d) = defs.iter().find(|d| d.id == saved.front) {
@@ -85,7 +98,7 @@ pub(super) fn body(app: &mut FigApp, ui: &mut Ui) {
     let tabs = Rect::from_min_max(pos2(strip_rect.min.x, strip_rect.min.y + 4.0), pos2(strip_rect.max.x, strip_rect.max.y - PLUS_H));
     strip::show(ui, &t, tabs, &defs, &saved, &mut acts);
     let plus_rect = Rect::from_min_size(pos2(strip_rect.min.x + 2.0, strip_rect.max.y - PLUS_H + 3.0), vec2(PLUS_SIZE, PLUS_SIZE));
-    plus::show(ui, &t, plus_rect, &defs, &saved, &mut acts);
+    plus::show(ui, &t, plus_rect, &defs, &saved, allow_style_switch, &mut acts);
 
     for act in acts {
         match act {

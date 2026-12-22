@@ -5,8 +5,8 @@
 //! new selection leaves the mode. The mode IS the origin handle showing, so Alt+R enters it too.
 
 use figcraft_doc::{Document, NodeId};
-use figcraft_geom::kurbo::{Affine, Vec2};
 use figcraft_geom::Point;
+use figcraft_geom::kurbo::{Affine, Vec2};
 
 use super::handles::{selection_box, shared_rotation_degrees};
 use super::{Gesture, PointerEvent, Result, Session, roots};

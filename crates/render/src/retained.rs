@@ -144,7 +144,7 @@ fn page_walk(doc: &Document, page: NodeId) -> Option<Sensitive> {
         {
             noisy.push((id, r));
         }
-        backdrop_blur = n.effects.iter().map(Effect::backdrop_radius).fold(backdrop_blur, f64::max);
+        backdrop_blur = n.effects.iter().map(Effect::backdrop_radius).fold(backdrop_blur, f64::max).max(n.blur_fx_backdrop_reach() / 1.5);
         for src in pattern_sources_of(n) {
             if sources.insert(src) {
                 pattern_sources.push(src);

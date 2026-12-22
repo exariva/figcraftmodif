@@ -28,7 +28,7 @@ fn vertex(s: &Session, id: NodeId, i: usize) -> Point {
 
 fn net(s: &Session, id: NodeId) -> figcraft_doc::VectorNetwork {
     match &s.doc().unwrap().node(id).unwrap().kind {
-        NodeKind::Vector { network } => network.clone(),
+        NodeKind::Vector { network } => (**network).clone(),
         other => panic!("not a vector: {other:?}"),
     }
 }

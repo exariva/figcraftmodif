@@ -14,9 +14,9 @@ use crate::theme::Tokens;
 use crate::widgets;
 
 /// Draw the + in `rect` (`PLUS_SIZE` square) and its menu; what is picked goes to `acts`.
-pub(super) fn show(ui: &mut Ui, t: &Tokens, rect: Rect, defs: &[Docker], saved: &Saved, acts: &mut Vec<Act>) {
+pub(super) fn show(ui: &mut Ui, t: &Tokens, rect: Rect, defs: &[Docker], saved: &Saved, allow_style_switch: bool, acts: &mut Vec<Act>) {
     debug_assert!((rect.width() - PLUS_SIZE).abs() < 0.5);
-    let resp = ui.interact(rect, ui.id().with("docker_plus"), Sense::click()).tip(tr("Add or remove panels"));
+    let resp = ui.interact(rect, ui.scope_id().with("docker_plus"), Sense::click()).tip(tr("Add or remove panels"));
     if resp.hovered() {
         ui.painter().rect_filled(rect, CornerRadius::same(5), t.hover);
     }
@@ -36,7 +36,9 @@ pub(super) fn show(ui: &mut Ui, t: &Tokens, rect: Rect, defs: &[Docker], saved: 
             acts.push(Act::Reset);
             ui.close();
         }
-        ui.separator();
-        styles::menu_items(ui);
+        if allow_style_switch {
+            ui.separator();
+            styles::menu_items(ui);
+        }
     });
 }

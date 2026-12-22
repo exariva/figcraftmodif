@@ -44,8 +44,7 @@ impl Src {
         let (tx, ty) = (fx - x0, fy - y0);
         let (x0, y0) = (x0 as i64, y0 as i64);
         let mut out = [0f32; 4];
-        let taps: [(i64, i64, f32); 4] =
-            [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)];
+        let taps: [(i64, i64, f32); 4] = [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)];
         for (dx, dy, w) in taps {
             if w <= 0.0 {
                 continue;

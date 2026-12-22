@@ -29,10 +29,13 @@ pub(crate) use brush::{BrushSettings, BrushStroke};
 pub(crate) use bspline::BsplineDraft;
 pub(crate) use curvature::CurvatureDraft;
 pub(crate) use polyline::PolylineDraft;
+mod blur_tool;
 mod draw;
 mod extend_tool;
 mod gradient;
+mod grid_shapes;
 mod handles;
+mod knife;
 mod keys;
 mod pen;
 mod perspective_tool;
@@ -40,14 +43,15 @@ mod point_tools;
 mod pointer;
 mod rotate_mode;
 mod shadow_snap;
-pub(crate) mod snap_modes;
-pub(crate) mod snapping;
 mod shadow_tool;
 mod slide_anchor;
 mod snap_draw;
+pub(crate) mod snap_modes;
+pub(crate) mod snapping;
 mod threepoint;
 mod trim;
 mod trim_join;
+mod universal_text;
 
 pub(crate) use handles::DRAG_SLOP_PX;
 #[cfg(test)]
@@ -83,6 +87,24 @@ pub enum ToolId {
     Circle,
     ThreePointArc,
     Spiral,
+    RectGrid,
+    PolarGrid,
+    Arc,
+    SpeechBalloon,
+    Callout,
+    RoundedRect,
+    Diamond,
+    Cross,
+    BlockArrow,
+    Heart,
+    Shield,
+    Knife,
+    VectorCrop,
+    Pucker,
+    Bloat,
+    Scallop,
+    Crystallize,
+    Wrinkle,
     Pen,
     Bspline,
     Polyline,
@@ -96,12 +118,15 @@ pub enum ToolId {
     TrimJoin,
     ExtendPath,
     BlockShadow,
+    Blur,
     Perspective,
     SlideAnchor,
+    Width,
     Curvature,
     Pencil,
     Text,
     TextOnPath,
+    UniversalText,
     Comment,
     Annotation,
     Eyedropper,
@@ -122,7 +147,7 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 52] = [
+    pub const ALL: [ToolId; 73] = [
         ToolId::Move,
         ToolId::Scale,
         ToolId::Hand,
@@ -140,6 +165,24 @@ impl ToolId {
         ToolId::Circle,
         ToolId::ThreePointArc,
         ToolId::Spiral,
+        ToolId::RectGrid,
+        ToolId::PolarGrid,
+        ToolId::Arc,
+        ToolId::SpeechBalloon,
+        ToolId::Callout,
+        ToolId::RoundedRect,
+        ToolId::Diamond,
+        ToolId::Cross,
+        ToolId::BlockArrow,
+        ToolId::Heart,
+        ToolId::Shield,
+        ToolId::Knife,
+        ToolId::VectorCrop,
+        ToolId::Pucker,
+        ToolId::Bloat,
+        ToolId::Scallop,
+        ToolId::Crystallize,
+        ToolId::Wrinkle,
         ToolId::Pen,
         ToolId::Bspline,
         ToolId::Polyline,
@@ -153,12 +196,15 @@ impl ToolId {
         ToolId::TrimJoin,
         ToolId::ExtendPath,
         ToolId::BlockShadow,
+        ToolId::Blur,
         ToolId::Perspective,
         ToolId::SlideAnchor,
+        ToolId::Width,
         ToolId::Curvature,
         ToolId::Pencil,
         ToolId::Text,
         ToolId::TextOnPath,
+        ToolId::UniversalText,
         ToolId::Comment,
         ToolId::Annotation,
         ToolId::Eyedropper,
@@ -195,6 +241,24 @@ impl ToolId {
             ToolId::Circle => "circle",
             ToolId::ThreePointArc => "threePointArc",
             ToolId::Spiral => "spiral",
+            ToolId::RectGrid => "rectGrid",
+            ToolId::PolarGrid => "polarGrid",
+            ToolId::Arc => "arc",
+            ToolId::SpeechBalloon => "speechBalloon",
+            ToolId::Callout => "callout",
+            ToolId::RoundedRect => "roundedRect",
+            ToolId::Diamond => "diamond",
+            ToolId::Cross => "cross",
+            ToolId::BlockArrow => "blockArrow",
+            ToolId::Heart => "heart",
+            ToolId::Shield => "shield",
+            ToolId::Knife => "knife",
+            ToolId::VectorCrop => "vectorCrop",
+            ToolId::Pucker => "pucker",
+            ToolId::Bloat => "bloat",
+            ToolId::Scallop => "scallop",
+            ToolId::Crystallize => "crystallize",
+            ToolId::Wrinkle => "wrinkle",
             ToolId::Pen => "pen",
             ToolId::Bspline => "bspline",
             ToolId::Polyline => "polyline",
@@ -208,12 +272,15 @@ impl ToolId {
             ToolId::TrimJoin => "trimJoin",
             ToolId::ExtendPath => "extendPath",
             ToolId::BlockShadow => "blockShadow",
+            ToolId::Blur => "blur",
             ToolId::Perspective => "perspective",
             ToolId::SlideAnchor => "slideAnchor",
+            ToolId::Width => "width",
             ToolId::Curvature => "curvature",
             ToolId::Pencil => "pencil",
             ToolId::Text => "text",
             ToolId::TextOnPath => "textOnPath",
+            ToolId::UniversalText => "universalText",
             ToolId::Comment => "comment",
             ToolId::Annotation => "annotation",
             ToolId::Eyedropper => "eyedropper",
@@ -259,6 +326,24 @@ impl ToolId {
             ToolId::Circle => "Circle",
             ToolId::ThreePointArc => "3-point arc",
             ToolId::Spiral => "Spiral",
+            ToolId::RectGrid => "Rectangular grid",
+            ToolId::PolarGrid => "Polar grid",
+            ToolId::Arc => "Arc",
+            ToolId::SpeechBalloon => "Speech balloon",
+            ToolId::Callout => "Callout",
+            ToolId::RoundedRect => "Rounded rectangle",
+            ToolId::Diamond => "Diamond",
+            ToolId::Cross => "Cross",
+            ToolId::BlockArrow => "Block arrow",
+            ToolId::Heart => "Heart",
+            ToolId::Shield => "Shield",
+            ToolId::Knife => "Knife",
+            ToolId::VectorCrop => "Vector crop",
+            ToolId::Pucker => "Pucker",
+            ToolId::Bloat => "Bloat",
+            ToolId::Scallop => "Scallop",
+            ToolId::Crystallize => "Crystallize",
+            ToolId::Wrinkle => "Wrinkle",
             ToolId::Pen => "Pen",
             ToolId::Bspline => "B-Spline",
             ToolId::Polyline => "Polyline",
@@ -272,12 +357,15 @@ impl ToolId {
             ToolId::TrimJoin => "Trim and join",
             ToolId::ExtendPath => "Extend path",
             ToolId::BlockShadow => "Block shadow",
+            ToolId::Blur => "Blur",
             ToolId::Perspective => "Perspective",
             ToolId::SlideAnchor => "Slide anchor along path",
+            ToolId::Width => "Variable width",
             ToolId::Curvature => "Curvature tool",
             ToolId::Pencil => "Pencil",
             ToolId::Text => "Text",
             ToolId::TextOnPath => "Text on a path",
+            ToolId::UniversalText => "Universal text box",
             ToolId::Comment => "Comment",
             ToolId::Annotation => "Annotation",
             ToolId::Eyedropper => "Pick color",
@@ -344,6 +432,17 @@ impl ToolId {
                 | ToolId::Star
                 | ToolId::Line
                 | ToolId::Arrow
+                | ToolId::RectGrid
+                | ToolId::PolarGrid
+                | ToolId::Arc
+                | ToolId::SpeechBalloon
+                | ToolId::Callout
+                | ToolId::RoundedRect
+                | ToolId::Diamond
+                | ToolId::Cross
+                | ToolId::BlockArrow
+                | ToolId::Heart
+                | ToolId::Shield
                 | ToolId::BoardShape
         )
     }
@@ -457,7 +556,17 @@ impl ToolId {
             ToolId::Pen => Cursor::Pen(PenCursor::New),
             ToolId::Bspline => Cursor::Pen(PenCursor::New),
             ToolId::Polyline => Cursor::Pen(PenCursor::New),
-            ToolId::Smear | ToolId::Smudge | ToolId::Smooth | ToolId::Twirl | ToolId::Attract | ToolId::Roughen => Cursor::Ink,
+            ToolId::Smear
+            | ToolId::Smudge
+            | ToolId::Smooth
+            | ToolId::Twirl
+            | ToolId::Attract
+            | ToolId::Roughen
+            | ToolId::Pucker
+            | ToolId::Bloat
+            | ToolId::Scallop
+            | ToolId::Crystallize
+            | ToolId::Wrinkle => Cursor::Ink,
             ToolId::Curvature => Cursor::Pen(PenCursor::New),
             ToolId::Comment => Cursor::Comment,
             ToolId::Eyedropper => Cursor::Eyedropper,
@@ -605,6 +714,16 @@ pub(crate) enum Gesture {
         line: Vec<Point>,
         moved: bool,
     },
+    /// The Knife tool: drag a straight cut line across paths.
+    Knife {
+        start: Point,
+        moved: bool,
+    },
+    /// The Vector Crop tool: drag a rectangle to clip selected or enclosed layers.
+    VectorCrop {
+        start: Point,
+        moved: bool,
+    },
     /// The Trim and join tool: where it was pressed, what the press is doing (trimming by click or
     /// rectangle, trimming by a freehand line, or joining ends by a stroke from an end), the line so
     /// far, whether the pointer has moved beyond a click, and whether Shift or Alt was held (trim
@@ -622,6 +741,14 @@ pub(crate) enum Gesture {
         layer: NodeId,
         vertex: usize,
         chain: Vec<figcraft_geom::kurbo::CubicBez>,
+    },
+    /// The Blur tool: the object pressed, where, whether the pointer has moved beyond a click,
+    /// and the last page point where live blur was applied (for drag throttling).
+    BlurDrag {
+        id: NodeId,
+        start: Point,
+        moved: bool,
+        last_apply: Option<Point>,
     },
     /// The Block shadow tool: the shape pressed, where, and whether the pointer has moved beyond a click.
     ShadowDrag {
@@ -854,6 +981,25 @@ pub(crate) struct HighlighterPreview {
     pub doc: std::sync::Arc<Document>,
 }
 
+/// Pencil tool UX options: smoothing tolerance, auto-close near start point, and selection behavior.
+#[derive(Clone, Copy, Debug)]
+pub struct PencilUx {
+    /// Simplification/smoothing tolerance in page units (`0.25` accurate, `0.75` balanced, `2.0` smooth).
+    pub smoothness: f64,
+    /// Automatically close a loop when a stroke ends within `close_px` of its start.
+    pub auto_close: bool,
+    /// Screen-pixel radius around start point that triggers auto-close.
+    pub close_px: f64,
+    /// Keep the newly drawn stroke selected after finishing.
+    pub keep_selected: bool,
+}
+
+impl Default for PencilUx {
+    fn default() -> Self {
+        Self { smoothness: 0.75, auto_close: true, close_px: 14.0, keep_selected: true }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ToolState {
     pub tool: ToolId,
@@ -914,6 +1060,8 @@ pub struct ToolState {
     pub pencil_brush: Option<figcraft_doc::Brush>,
     /// The ink new Pencil strokes get (`tool.ink`).
     pub pencil_ink: Ink,
+    /// Pencil UX options: curve smoothing tolerance, auto-close loop, and keep selected.
+    pub pencil_ux: PencilUx,
     /// The board tools' colours and choices.
     pub board: crate::board::BoardTool,
     /// The table cell colours apply to, and where the press that may pick another one was.

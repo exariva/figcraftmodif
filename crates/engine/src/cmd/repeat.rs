@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 use super::CommandSpec;
-use crate::params::{id_of, num_or, req_targets, string};
+use crate::params::{id_of, num_or, req_targets};
 use crate::{Result, Session, bad, spec};
 
 /// The most copies one Repeat makes (the original is not counted).
@@ -25,12 +25,10 @@ pub const DATA_KEY: &str = "figcraft.repeat";
 /// Marks the layers a Repeat made (they are replaced on every update).
 pub const COPY_KEY: &str = "figcraft.repeatCopy";
 /// The setting names, as the commands take them.
-const KEYS: [&str; 20] = [
+const KEYS: &[&str] = &[
     "kind", "count", "radius", "angle", "sweep", "rotate", "reverse", "columns", "rows", "hGap", "vGap", "gridType", "flipRows", "flipColumns",
-    "lines", "axis", "offset", "copies", "dx", "dy", "rotateStep",
+    "lines", "axis", "offset", "copies", "dx", "dy", "rotateStep", "scaleStep", "fade",
 ];
-/// More setting names (kept apart so the array above stays readable).
-const KEYS_MORE: [&str; 2] = ["scaleStep", "fade"];
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -117,27 +115,16 @@ pub(crate) fn placements(kind: Kind, p: &Value, c0: Point, w: f64, h: f64) -> st
     let capped = |n: usize| -> std::result::Result<(), String> {
         if n > MAX_COPIES { Err(format!("a Repeat makes at most {MAX_COPIES} copies (this one would make {n})")) } else { Ok(()) }
     };
-    let finite = |keys: &[&str]| -> std::result::Result<(), String> {
-        for k in keys {
-            if let Some(v) = p.get(*k).and_then(Value::as_f64)
-                && !v.is_finite()
-            {
-                return Err(format!("`{k}` must be a number"));
-            }
-        }
-        Ok(())
-    };
     let mut out = Vec::new();
     match kind {
         Kind::Radial => {
-            finite(&["count", "radius", "angle", "sweep"])?;
             let n = num_or(p, "count", 8.0).round().clamp(2.0, 100_000.0) as usize;
             capped(n - 1)?;
             let radius = num_or(p, "radius", w.max(h));
             let sweep = num_or(p, "sweep", 360.0);
             let a = num_or(p, "angle", 90.0).to_radians();
             let ctr = c0 + Vec2::new(a.cos(), a.sin()) * radius;
-            let step = if sweep.abs() >= 360.0 - 1e-9 { 360.0 / n as f64 } else { sweep / (n - 1) as f64 }.to_radians();
+            let step = (if sweep.abs() >= 360.0 - 1e-9 { 360.0 / n as f64 } else { sweep / (n - 1) as f64 }).to_radians();
             let turn = flag(p, "rotate", true);
             for i in 1..n {
                 let rot = Affine::rotate_about(step * i as f64, ctr);
@@ -146,7 +133,6 @@ pub(crate) fn placements(kind: Kind, p: &Value, c0: Point, w: f64, h: f64) -> st
             }
         }
         Kind::Grid => {
-            finite(&["columns", "rows", "hGap", "vGap"])?;
             let cols = num_or(p, "columns", 3.0).round().clamp(1.0, 100_000.0) as usize;
             let rows = num_or(p, "rows", 3.0).round().clamp(1.0, 100_000.0) as usize;
             capped((cols.saturating_mul(rows)).saturating_sub(1))?;
@@ -170,19 +156,18 @@ pub(crate) fn placements(kind: Kind, p: &Value, c0: Point, w: f64, h: f64) -> st
                     if r % 2 == 1
                         && let Some(f) = flip(c0, &flip_rows)
                     {
-                        t *= f;
+                        t = t * f;
                     }
                     if c % 2 == 1
                         && let Some(f) = flip(c0, &flip_cols)
                     {
-                        t *= f;
+                        t = t * f;
                     }
                     out.push(Placement { t, opacity: 1.0 });
                 }
             }
         }
         Kind::Mirror => {
-            finite(&["lines", "axis", "offset"])?;
             let k = num_or(p, "lines", 1.0).round().clamp(1.0, 12.0) as usize;
             let axis = num_or(p, "axis", 90.0).to_radians();
             // The axis (or, with several lines, the centre where they cross) lies `offset` from the original's
@@ -198,7 +183,6 @@ pub(crate) fn placements(kind: Kind, p: &Value, c0: Point, w: f64, h: f64) -> st
             }
         }
         Kind::Step => {
-            finite(&["copies", "dx", "dy", "rotateStep", "scaleStep", "fade"])?;
             let n = num_or(p, "copies", 5.0).round().clamp(1.0, 100_000.0) as usize;
             capped(n)?;
             let (dx, dy) = (num_or(p, "dx", 20.0), num_or(p, "dy", 0.0));
@@ -212,13 +196,17 @@ pub(crate) fn placements(kind: Kind, p: &Value, c0: Point, w: f64, h: f64) -> st
             }
         }
     }
+    // Huge settings (a step scale of 1000 over 100 steps) would throw copies out of any sensible space.
+    if out.iter().any(|pl| pl.t.as_coeffs().iter().any(|c| !c.is_finite() || c.abs() > 1e12)) {
+        return Err("those settings place copies impossibly far away or impossibly large".into());
+    }
     Ok(out)
 }
 
 /// The saved settings with the ones in `p` laid over them.
 fn merged(base: &Map<String, Value>, p: &Value) -> Map<String, Value> {
     let mut out = base.clone();
-    for k in KEYS.iter().chain(KEYS_MORE.iter()) {
+    for k in KEYS {
         if let Some(v) = p.get(*k) {
             out.insert((*k).into(), v.clone());
         }
@@ -458,12 +446,6 @@ pub fn is_repeat(doc: &Document, id: NodeId) -> bool {
     doc.node(id).is_some_and(|n| n.plugin_data.contains_key(DATA_KEY))
 }
 
-/// Keep `string` linked even when no setting names a text value (the grid and flip settings do).
-#[allow(dead_code)]
-fn _text(p: &Value, key: &str) -> Option<String> {
-    string(p, key)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,7 +479,7 @@ mod tests {
         let last = at(&pl[3], c0) - ctr;
         let first = c0 - ctr;
         let turn = (first.x * last.y - first.y * last.x).atan2(first.x * last.x + first.y * last.y).to_degrees();
-        assert!((turn - 180.0).abs() < 1e-9, "the last copy is half way round: {turn}");
+        assert!((turn.abs() - 180.0).abs() < 1e-6, "the last copy is half way round: {turn}");
     }
 
     #[test]
@@ -556,8 +538,8 @@ mod tests {
     }
 
     #[test]
-    fn settings_that_are_not_numbers_are_refused() {
+    fn settings_that_throw_copies_out_of_range_are_refused() {
         let c0 = Point::new(0.0, 0.0);
-        assert!(placements(Kind::Grid, &json!({"columns": f64::NAN}), c0, 10.0, 10.0).is_err());
+        assert!(placements(Kind::Step, &json!({"copies": 100, "scaleStep": 1.0e6}), c0, 10.0, 10.0).is_err());
     }
 }

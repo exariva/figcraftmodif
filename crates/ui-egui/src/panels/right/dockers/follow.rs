@@ -18,7 +18,7 @@ pub(super) fn wanted(app: &FigApp) -> Option<&'static str> {
 
 /// Bring the docker a newly chosen tool wants to the front (opening it if it is closed).
 pub(super) fn apply(app: &FigApp, ctx: &Context, saved: &mut Saved) {
-    let id = Id::new("docker_tool_follow");
+    let id = Id::unique("docker_tool_follow");
     let now = wanted(app).unwrap_or("").to_string();
     let was: String = ctx.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     if now != was {

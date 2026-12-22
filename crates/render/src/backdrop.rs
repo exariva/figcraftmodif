@@ -145,12 +145,14 @@ pub(crate) fn replace(dst: &mut Pixmap, at: (i32, i32), src: &Pixmap, clip: Opti
 
 /// Whether a node has a visible background blur or glass.
 pub fn has_effects(n: &Node) -> bool {
-    n.effects.iter().any(|e| (e.visible && matches!(e.kind, EffectKind::Glass(_))) || e.backdrop_radius() > 0.0)
+    n.effects.iter().any(|e| (e.visible && matches!(e.kind, EffectKind::Glass(_))) || e.backdrop_radius() > 0.0) || n.blur_fx_backdrop().is_some()
 }
 
 /// Pixels around a layer its backdrop effects read at `scale`.
 pub fn pad(n: &Node, scale: f64) -> u32 {
     let r = n.effects.iter().map(|e| crate::backdrop_reach(e.backdrop_radius(), scale)).fold(0.0, f64::max);
+    // A Blur FX background blur reads as far as its reach (and a little more for the box passes).
+    let r = r.max(crate::backdrop_reach(n.blur_fx_backdrop_reach() / 1.5, scale));
     if r.is_finite() { r.ceil().clamp(0.0, 2048.0) as u32 } else { 0 }
 }
 
@@ -182,6 +184,22 @@ pub fn effects(n: &Node, frame: EffectFrame<'_>) -> Option<Pixmap> {
         match out.as_mut() {
             Some(o) => o.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint::default(), Transform::identity(), None),
             None => out = Some(layer),
+        }
+    }
+    // The Blur tool's background blur (Blur FX in Background mode), from the same backdrop.
+    if let Some(b) = n.blur_fx_backdrop() {
+        let mut blurred = back.clone();
+        crate::blur_fx::apply(&mut blurred, &b, (n.width, n.height), Affine::translate((f64::from(pad), f64::from(pad))) * xf, scale);
+        let mut l = Pixmap::new(w, h)?;
+        let copy = PixmapPaint { blend_mode: tiny_skia::BlendMode::Source, ..Default::default() };
+        l.draw_pixmap(-pad_i, -pad_i, blurred.as_ref(), &copy, Transform::identity(), None);
+        if cov.is_none() {
+            cov = spread_alpha(std::slice::from_ref(shape), 0.0, xf, w, h);
+        }
+        fx::mask_by(&mut l, cov.as_ref()?, false);
+        match out.as_mut() {
+            Some(o) => o.draw_pixmap(0, 0, l.as_ref(), &PixmapPaint::default(), Transform::identity(), None),
+            None => out = Some(l),
         }
     }
     out

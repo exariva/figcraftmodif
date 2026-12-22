@@ -297,7 +297,7 @@ fn is_plugin_command(id: &str) -> bool {
 }
 
 /// Draw one level of the main menu: `prefix` is the menu path ("File", "Edit/Copy as").
-fn menu_level(app: &mut FigApp, ui: &mut Ui, prefix: &str) -> bool {
+pub(crate) fn menu_level(app: &mut FigApp, ui: &mut Ui, prefix: &str) -> bool {
     let t = Tokens::get(ui.ctx());
     // The installed plugins head the Plugins menu.
     if prefix == "Plugins" && crate::plugins_ui::menu(app, ui, &t) {
@@ -400,7 +400,7 @@ fn over_menu(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.pointer.interact_pos()).and_then(|p| ctx.layer_id_at(p)).is_some_and(|l| l.order == egui::Order::Foreground)
 }
 
-const TOP_MENUS: &[&str] = &[
+pub(crate) const TOP_MENUS: &[&str] = &[
     tr_noop("File"),
     tr_noop("Edit"),
     tr_noop("View"),

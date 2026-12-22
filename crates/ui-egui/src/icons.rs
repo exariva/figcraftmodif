@@ -25,7 +25,7 @@ macro_rules! icons {
 
 mod draw;
 
-pub use draw::{paint, paint_outlines};
+pub use draw::{paint, paint_outlines, paint_weighted};
 
 icons! {
     Move,
@@ -53,6 +53,38 @@ icons! {
     ThreePointArc,
     /// A spiral winding out from its centre.
     Spiral,
+    /// Rectangular grid: an outer box divided into rows and columns.
+    RectGrid,
+    /// Polar grid: concentric circles crossed by radial spokes.
+    PolarGrid,
+    /// Quarter-ellipse arc between opposite corners.
+    Arc,
+    /// Speech balloon: rounded box with a comic tail.
+    SpeechBalloon,
+    /// Callout box with an angled leader line.
+    Callout,
+    /// Knife: diagonal blade slicing across a path.
+    Knife,
+    /// Pucker: four inward-pulling arrows.
+    Pucker,
+    /// Bloat: four outward-pushing arrows.
+    Bloat,
+    /// Scallop: wavy decorative crest.
+    Scallop,
+    /// Diamond: rotated square / rhombus.
+    Diamond,
+    /// Crystallize: spiky starburst edge.
+    Crystallize,
+    /// Wrinkle: rippled irregular wave.
+    Wrinkle,
+    /// Cross / plus shape.
+    Cross,
+    /// Thick block arrow pointing right.
+    BlockArrow,
+    /// Heart shape.
+    Heart,
+    /// Shield / badge shape.
+    Shield,
     Image,
     /// The B-Spline tool: a smooth curve over a control polygon.
     Bspline,
@@ -79,6 +111,8 @@ icons! {
     Pencil,
     Text,
     TextOnPath,
+    /// The Universal text box tool: a text field with lines of text in it.
+    TextBox,
     Comment,
     Actions,
     Chevron,
@@ -105,6 +139,8 @@ icons! {
     /// Extend path: a path end carried on as a dashed line.
     ExtendPath,
     BlockShadow,
+    /// Blur: a soft droplet framed by fading concentric rings.
+    Blur,
     Perspective,
     /// Slide anchor along path: a point on a curve with a double arrow above it.
     SlideAnchor,
@@ -297,7 +333,7 @@ icons! {
 
 /// Points along a circular arc from angle `a0` to `a1` (radians, y down: increasing is clockwise).
 fn arc_pts(cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> impl Iterator<Item = (f32, f32)> {
-    let n = ((a1 - a0).abs() * r * 1.5).ceil().clamp(6.0, 48.0) as usize;
+    let n = ((a1 - a0).abs() * r * 2.2).ceil().clamp(10.0, 64.0) as usize;
     (0..=n).map(move |i| {
         let t = a0 + (a1 - a0) * i as f32 / n as f32;
         (cx + r * t.cos(), cy + r * t.sin())

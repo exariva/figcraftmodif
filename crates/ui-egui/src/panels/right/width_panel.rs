@@ -66,7 +66,9 @@ pub(super) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, ve: &Vector
         return;
     }
     for (i, p) in points.iter().enumerate() {
-        point_block(app, ui, ve.id, i, p, weight, ve.width_point == Some(i));
+        // Each point has its own id scope: controls derive their ids from their labels, and every point
+        // has the same ones.
+        ui.push_id(("width_point", ve.id.0, i), |ui| point_block(app, ui, ve.id, i, p, weight, ve.width_point == Some(i)));
         ui.add_space(6.0);
     }
 }
@@ -85,7 +87,7 @@ fn point_block(app: &mut FigApp, ui: &mut Ui, id: NodeId, i: usize, p: &WidthPoi
         }
     });
     let field = |app: &mut FigApp, ui: &mut Ui, key: &str, lead: &str, v: f64, suffix: &str, step: f64, make: &dyn Fn(f64) -> Value| {
-        let e = widgets::number_field(ui, Id::new(("widthpt", id.0, i, key)), Lead::Text(lead), Some(v), suffix, FIELD_W, step);
+        let e = widgets::number_field(ui, Id::unique(("widthpt", id.0, i, key)), Lead::Text(lead), Some(v), suffix, FIELD_W, step);
         app.field_run_named(e, "Width point", CMD, make);
     };
     ui.horizontal(|ui| {
@@ -103,7 +105,7 @@ fn point_block(app: &mut FigApp, ui: &mut Ui, id: NodeId, i: usize, p: &WidthPoi
         field(app, ui, "angle", tr("Angle"), p.angle, "\u{b0}", 1.0, &|x| json!({"action": "set", "index": i, "angle": x}));
     });
     // How the width goes on to the next point.
-    ui.horizontal(|ui| {
+    ui.push_id("join", |ui| ui.horizontal(|ui| {
         ui.add_space(widgets::PAD);
         ui.label(tr("Next"));
         let labels = [tr(WidthJoin::Smooth.label()), tr(WidthJoin::Straight.label()), tr(WidthJoin::Ease.label()), tr(WidthJoin::Step.label())];
@@ -113,13 +115,13 @@ fn point_block(app: &mut FigApp, ui: &mut Ui, id: NodeId, i: usize, p: &WidthPoi
         {
             app.run(CMD, json!({"action": "set", "index": i, "join": j.id()}));
         }
-    });
+    }));
     // A smooth point keeps one slope through it; a cusp is a corner of the width curve.
-    ui.horizontal(|ui| {
+    ui.push_id("cusp", |ui| ui.horizontal(|ui| {
         ui.add_space(widgets::PAD);
         ui.label(tr("Point"));
         if let Some(k) = widgets::segmented_text(ui, &[tr("Smooth"), tr("Cusp")], usize::from(p.cusp)) {
             app.run(CMD, json!({"action": "set", "index": i, "cusp": k == 1}));
         }
-    });
+    }));
 }

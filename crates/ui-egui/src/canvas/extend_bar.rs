@@ -18,7 +18,8 @@ const CELL: f32 = 28.0;
 const HINT_W: f32 = 250.0;
 
 /// The modes in turn: the id `tool.extendMode` takes, the label, and the width of its chip.
-const MODES: [(&str, &str, f32); 3] = [("straight", tr_noop("Straight"), 68.0), ("bezier", tr_noop("Stretch curve"), 100.0), ("arc", tr_noop("Arc"), 48.0)];
+const MODES: [(&str, &str, f32); 3] =
+    [("straight", tr_noop("Straight"), 68.0), ("bezier", tr_noop("Stretch curve"), 100.0), ("arc", tr_noop("Arc"), 48.0)];
 
 pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
     if app.session.tool.tool != ToolId::ExtendPath || app.ui.tool_flyout.is_some() {

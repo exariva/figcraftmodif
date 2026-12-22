@@ -3,7 +3,7 @@
 
 use tiny_skia::Pixmap;
 
-use super::sampling::{box_average, map_pixels, pack, to_u8, Src};
+use super::sampling::{Src, box_average, map_pixels, pack, to_u8};
 
 /// Largest Smart blur window radius (pixels): the window grows with the view's scale, not past this.
 const MAX_SMART_RADIUS: i32 = 6;
@@ -20,7 +20,7 @@ pub(super) fn smart(p: &mut Pixmap, amount: f32, scale: f32) {
         return;
     }
     let amount = amount.clamp(1.0, 100.0);
-    let scale = if scale.is_finite() { scale.max(1.0) } else { 1.0 };
+    let scale = if scale.is_finite() { scale.max(0.0) } else { 1.0 };
     let r = (((1.0 + amount / 25.0) * scale).round() as i32).clamp(1, MAX_SMART_RADIUS);
     let limit = amount * 0.8;
     map_pixels(p, move |src, x, y| {
@@ -45,17 +45,19 @@ pub(super) fn smart(p: &mut Pixmap, amount: f32, scale: f32) {
 
 /// Directional smooth: of four directions, the one along which the two neighbours differ least in
 /// brightness; the pixel moves `amount` percent towards the mean of those two and itself.
-pub(super) fn directional(p: &mut Pixmap, amount: f32) {
+pub(super) fn directional(p: &mut Pixmap, amount: f32, scale: f32) {
     if !amount.is_finite() {
         return;
     }
     let t = amount.clamp(1.0, 100.0) / 100.0;
-    const DIRS: [(i64, i64); 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
+    // The neighbours sit one unit away (a pixel at scale 1), so the look holds at any zoom.
+    let s = step(scale);
+    let dirs: [(i64, i64); 4] = [(s, 0), (0, s), (s, s), (s, -s)];
     map_pixels(p, move |src: &Src, x, y| {
         let (x, y) = (i64::from(x), i64::from(y));
         let q = src.clamped(x, y);
         let mut best = (f32::MAX, q);
-        for (dx, dy) in DIRS {
+        for (dx, dy) in dirs {
             let a = src.clamped(x + dx, y + dy);
             let b = src.clamped(x - dx, y - dy);
             let d = (luma(a) - luma(b)).abs();
@@ -65,6 +67,11 @@ pub(super) fn directional(p: &mut Pixmap, amount: f32) {
         }
         pack(std::array::from_fn(|i| q[i] + (best.1[i] - q[i]) * t), 1.0)
     });
+}
+
+/// A one-unit step in pixels at `scale`: 1 to 8.
+pub(super) fn step(scale: f32) -> i64 {
+    if scale.is_finite() { (scale.round() as i64).clamp(1, 8) } else { 1 }
 }
 
 /// Jagged edges: a box average (window radius `rx` by `ry` pixels) blended in by how far each pixel

@@ -440,7 +440,9 @@ fn distances(s: &Settings, ba: &[(f64, f64)], span: (f64, f64), len: f64, closed
         return vec![(s0 + s1) / 2.0];
     }
     match (s.spacing, s.between) {
-        (Spacing::Evenly, Between::Centers) => (0..m).map(|i| if closed { s0 + len * i as f64 / mf } else { s0 + (s1 - s0) * i as f64 / (mf - 1.0) }).collect(),
+        (Spacing::Evenly, Between::Centers) => {
+            (0..m).map(|i| if closed { s0 + len * i as f64 / mf } else { s0 + (s1 - s0) * i as f64 / (mf - 1.0) }).collect()
+        }
         (Spacing::Evenly, Between::Edges) => {
             let total: f64 = ba.iter().map(|(b, f)| b + f).sum();
             let (first, gap) = if closed { (s0, (len - total) / mf) } else { (s0 + ba[0].0, (s1 - s0 - total) / (mf - 1.0)) };
@@ -538,7 +540,11 @@ pub fn layout(path: &BezPath, items: &[Item], s: &Settings) -> Vec<Place> {
                 Placement::Above => p + n * (g.across + s.offset + g.v_across),
                 Placement::Below => p + n * (g.v_across - g.across - s.offset),
             };
-            let v = reference_offset(s, if s.ignore_initial { item.turned_back_w } else { item.w }, if s.ignore_initial { item.turned_back_h } else { item.h });
+            let v = reference_offset(
+                s,
+                if s.ignore_initial { item.turned_back_w } else { item.w },
+                if s.ignore_initial { item.turned_back_h } else { item.h },
+            );
             let turn_back = if s.ignore_initial { -item.init } else { 0.0 };
             Place { item: *it, centre: item.centre, reference: item.centre + v, target, turn_back, turn: g.turn }
         })

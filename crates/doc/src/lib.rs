@@ -382,7 +382,11 @@ impl Document {
 
     /// The largest background blur or glass radius of any layer's effects (0 without any).
     pub fn max_backdrop_radius(&self) -> f64 {
-        *self.dirty.2.get_or_init(|| self.nodes.values().flat_map(|n| n.effects.iter()).map(Effect::backdrop_radius).fold(0.0, f64::max))
+        // A Blur FX background blur counts by the radius that reads as far as it does (its reach is 1.5 radii).
+        *self.dirty.2.get_or_init(|| {
+            let effects = self.nodes.values().flat_map(|n| n.effects.iter()).map(Effect::backdrop_radius).fold(0.0, f64::max);
+            self.nodes.values().map(|n| n.blur_fx_backdrop_reach() / 1.5).fold(effects, f64::max)
+        })
     }
 
     /// Node ids touched so far (without clearing).

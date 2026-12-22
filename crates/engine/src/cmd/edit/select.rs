@@ -28,7 +28,11 @@ pub(super) fn select_all(s: &mut Session, _p: &Value) -> Result<Value> {
     let sel = s.selection();
     // Select all siblings of the current selection, else the page's top level.
     let parent = sel.first().and_then(|i| doc.node(*i)).and_then(|n| n.parent).unwrap_or(s.page()?);
-    let ids: Vec<NodeId> = doc.get(parent)?.children.iter().copied().filter(|c| doc.node(*c).is_some_and(|n| n.visible && !n.locked)).collect();
+    let mut ids: Vec<NodeId> = doc.get(parent)?.children.iter().copied().filter(|c| doc.node(*c).is_some_and(|n| n.visible && !n.locked)).collect();
+    // Selecting all at once places the most-behind object (`ids[0]`) last as the key object.
+    if ids.len() > 1 {
+        ids.rotate_left(1);
+    }
     s.set_selection(ids.clone());
     Ok(json!({"selection": ids}))
 }

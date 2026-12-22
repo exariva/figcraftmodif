@@ -50,6 +50,7 @@ pub mod ui_scale;
 pub mod view_only;
 pub mod widgets;
 pub mod windows;
+pub mod workspace;
 
 #[cfg(test)]
 mod agent_roots_tests;
@@ -468,6 +469,8 @@ mod web_save_tests;
 mod windows_qa_tests;
 #[cfg(test)]
 mod windows_tests;
+#[cfg(test)]
+mod workspace_tests;
 pub use canvas::board_bar;
 pub use canvas::board_connect;
 pub use canvas::board_facilitate;
@@ -860,6 +863,11 @@ pub struct UiState {
     /// Save was answered: the files save next frame, once a panel field the click took the
     /// keyboard from has committed what was typed (as [`UiState::after_field`]).
     pub save_on_close: bool,
+    /// Active UI workspace: `Normal` (baseline, untouched) or `Studio` (property bar, moveable
+    /// toolbar, status bar).
+    pub workspace: workspace::Workspace,
+    /// State isolated to the `Studio` workspace so adjustments never disturb `Normal`.
+    pub studio: workspace::StudioState,
 }
 
 impl Default for UiState {
@@ -1012,6 +1020,8 @@ impl Default for UiState {
             close_tab: None,
             close_after_save_as: None,
             save_on_close: false,
+            workspace: workspace::Workspace::default(),
+            studio: workspace::StudioState::default(),
         }
     }
 }

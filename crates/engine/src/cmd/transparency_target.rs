@@ -12,11 +12,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![spec!(
         "tool.transparencyTarget",
         "Transparency applies to",
-        "{target? (all|fill|stroke; without it just reports; all is also called both)} chooses what the Transparency tool's mask fades: the whole layer, only its fill, or only its stroke. The mask being edited changes (one undo step) and new masks fade the same → {target}",
+        "{target? (all|fill|stroke|effects, or several joined by +, like fill+effects; without it just reports; all is also called both)} chooses what the Transparency tool's mask fades: the whole layer, or some of its parts: the fill, the stroke, the effects (the shadows it casts). The mask being edited changes (one undo step) and new masks fade the same → {target}",
         false,
         |s, p| {
             if let Some(t) = string(p, "target") {
-                let target = MaskTarget::parse(&t).ok_or_else(|| bad("tool.transparencyTarget", "target must be all, fill or stroke"))?;
+                let target = MaskTarget::parse(&t).ok_or_else(|| bad("tool.transparencyTarget", "target must be all, or fill, stroke, effects (joined by +)"))?;
                 s.transparency_target_set(target)?;
             }
             Ok(json!({"target": s.transparency_target().id()}))

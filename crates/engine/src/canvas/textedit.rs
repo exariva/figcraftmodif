@@ -134,7 +134,9 @@ pub fn end(s: &mut Session) -> Result<()> {
     }
     // A board object's text (a sticky's note) stays when emptied; the object is selected again.
     let owner = s.doc().ok().and_then(|d| crate::board::owner_of_text(d, te.id));
-    let empty = owner.is_none() && text_of(s, te.id).map(|t| t.characters.trim().is_empty()).unwrap_or(false);
+    // A text box of the Universal text box tool stays when empty: it waits for its file.
+    let boxed = s.doc().ok().is_some_and(|d| crate::cmd::textlink::is_text_box(d, te.id));
+    let empty = owner.is_none() && !boxed && text_of(s, te.id).map(|t| t.characters.trim().is_empty()).unwrap_or(false);
     if empty {
         let doc = s.doc_mut()?;
         let _ = doc.remove(te.id);

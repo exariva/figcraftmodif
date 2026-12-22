@@ -745,6 +745,8 @@ mod backdrop_tests;
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod blur_shapes_tests;
+#[cfg(test)]
 mod boolean_budget_tests;
 #[cfg(test)]
 mod boolean_cache_tests;
@@ -812,8 +814,6 @@ mod paint_behaviour_tests;
 mod pan_bench_tests;
 #[cfg(test)]
 mod progressive_tests;
-#[cfg(test)]
-mod blur_shapes_tests;
 #[cfg(test)]
 mod real_file_bench_tests;
 #[cfg(test)]

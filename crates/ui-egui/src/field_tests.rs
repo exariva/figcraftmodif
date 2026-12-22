@@ -142,6 +142,12 @@ fn a_scrub_moves_half_a_step_a_point_ten_times_that_with_shift_and_a_tenth_with_
     }
     assert_eq!(stepped(0.1, 1.0, 0.2), 0.3);
     assert_eq!(stepped(1.0, 1.0, f64::INFINITY), 1.0);
+    // Modifier-key snappy dragging: Ctrl = ±5, Shift = ±10, Alt = 0.1.
+    assert_eq!(crate::widgets::scrub_quantum(1.0, false, true, false), 5.0);
+    assert_eq!(crate::widgets::scrub_quantum(1.0, true, false, false), 10.0);
+    assert_eq!(crate::widgets::scrub_quantum(1.0, false, false, true), 0.1);
+    assert_eq!(crate::widgets::scrub_snapped(12.0, 6.0, 1.0, false, true, false), 20.0);
+    assert_eq!(crate::widgets::scrub_snapped(12.0, 14.0, 1.0, true, false, false), 30.0);
 }
 
 fn id(v: serde_json::Value) -> NodeId {
@@ -364,13 +370,13 @@ fn scrubbing_the_label_moves_the_value_and_is_one_undo_step() {
     let (mut u, a, _) = setup();
     let shift = Modifiers { shift: true, ..Modifiers::NONE };
     let alt = Modifiers { alt: true, ..Modifiers::NONE };
-    // (field, points, modifiers, x after): X starts at 10.
+    // (field, points, modifiers, x after): X starts at 10; Shift snaps to multiples of 10.
     let rows = [
         ("X", 24.0, Modifiers::NONE, 22.0),
-        ("X", 10.0, shift, 72.0),
-        ("X", 20.0, alt, 73.0),
-        ("X", -36.0, Modifiers::NONE, 55.0),
-        ("X", -8.0, shift, 15.0),
+        ("X", 10.0, shift, 70.0),
+        ("X", 20.0, alt, 71.0),
+        ("X", -36.0, Modifiers::NONE, 53.0),
+        ("X", -8.0, shift, 10.0),
     ];
     for (name, dx, m, want) in rows {
         let steps = undo_steps(&u);
@@ -379,7 +385,7 @@ fn scrubbing_the_label_moves_the_value_and_is_one_undo_step() {
         assert_eq!(undo_steps(&u), steps + 1, "one undo step for the whole scrub");
     }
     u.app.run("edit.undo", json!({}));
-    assert_eq!(geom(&u, a).0, 55.0, "undo takes back the last scrub alone");
+    assert_eq!(geom(&u, a).0, 53.0, "undo takes back the last scrub alone");
     // A few points aren't a drag yet (a click on the label), then it counts from the press.
     // Alt gives tenths (the field shows them); the fraction stays under a plain scrub.
     let width = |u: &Ui| u.app.session.doc().unwrap().node(a).unwrap().width;

@@ -182,6 +182,11 @@ impl P<'_> {
 
 /// Paint `icon` centred in `rect` (a 16-unit glyph scaled to fit) in `color`.
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    paint_weighted(painter, rect, icon, color, 1.0);
+}
+
+/// Paint an icon with a custom relative stroke weight (`0.9` default, `1.35` bolder Studio look).
+pub fn paint_weighted(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: f32) {
     let ppp = painter.ctx().pixels_per_point();
     let px = 1.0 / ppp;
     // Physical pixels per grid unit: whole steps from 16 px up (quarter steps on fractional
@@ -192,7 +197,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let snap = |v: f32| (v * ppp).round() * px;
     let o = rect.center() - vec2(8.0 * s, 8.0 * s);
     let o = pos2(snap(o.x), snap(o.y));
-    let w = (k * 0.9).round().max(1.0) * px;
+    let w = (k * weight).round().max(1.0) * px;
     let p = P { painter, o, s, px, stroke: Stroke::new(w, color), color };
     draw(&p, icon);
 }
@@ -243,30 +248,30 @@ fn star(p: &P) {
 
 /// The Component icon.
 fn draw_component(p: &P) {
-    for (cx, cy) in [(8.0, 4.2), (11.8, 8.0), (8.0, 11.8), (4.2, 8.0)] {
-        p.fill(&[(cx, cy - 2.5), (cx + 2.5, cy), (cx, cy + 2.5), (cx - 2.5, cy)]);
+    for (cx, cy) in [(8.0, 4.0), (12.0, 8.0), (8.0, 12.0), (4.0, 8.0)] {
+        p.fill(&[(cx, cy - 2.2), (cx + 2.2, cy), (cx, cy + 2.2), (cx - 2.2, cy)]);
     }
 }
 
 /// The ComponentSet icon.
 fn draw_componentset(p: &P) {
-    for (cx, cy) in [(8.0, 4.3), (11.7, 8.0), (8.0, 11.7), (4.3, 8.0)] {
-        p.path(&[(cx, cy - 2.2), (cx + 2.2, cy), (cx, cy + 2.2), (cx - 2.2, cy)], true);
+    for (cx, cy) in [(8.0, 4.0), (12.0, 8.0), (8.0, 12.0), (4.0, 8.0)] {
+        p.path(&[(cx, cy - 2.0), (cx + 2.0, cy), (cx, cy + 2.0), (cx - 2.0, cy)], true);
     }
 }
 
 /// The Group icon.
 fn draw_group(p: &P) {
     for (x, y, dx, dy) in [(2.5, 2.5, 1.0, 1.0), (13.5, 2.5, -1.0, 1.0), (2.5, 13.5, 1.0, -1.0), (13.5, 13.5, -1.0, -1.0)] {
-        p.poly(&[(x + 3.5 * dx, y), (x, y), (x, y + 3.5 * dy)], false);
+        p.corner(x, y, dx, dy, 3.8, 1.2);
     }
 }
 
 /// The Grid/LayoutGrid icons.
 fn draw_grid_layoutgrid(p: &P) {
-    for i in [2.5, 6.5, 10.5] {
-        for j in [2.5, 6.5, 10.5] {
-            p.rect(i, j, i + 3.0, j + 3.0, 0.0);
+    for i in [2.3, 6.6, 10.9] {
+        for j in [2.3, 6.6, 10.9] {
+            p.rect(i, j, i + 2.8, j + 2.8, 0.8);
         }
     }
 }
@@ -284,41 +289,37 @@ fn draw_fliph(p: &P) {
 fn draw(p: &P, icon: Icon) {
     use Icon::*;
     match icon {
-        Move => p.fill(&[(4.0, 2.0), (4.0, 13.6), (6.9, 10.9), (8.8, 14.8), (10.6, 14.0), (8.7, 10.2), (12.6, 10.2)]),
+        Move => p.fill(&[(4.2, 2.0), (4.2, 13.2), (7.1, 10.4), (9.2, 14.3), (10.7, 13.5), (8.6, 9.6), (12.6, 9.4)]),
         SelectColor => {
-            p.poly(&[(2.5, 5.5), (2.5, 2.5), (5.5, 2.5)], false);
-            p.poly(&[(10.5, 2.5), (13.5, 2.5), (13.5, 5.5)], false);
-            p.poly(&[(2.5, 10.5), (2.5, 13.5), (5.5, 13.5)], false);
-            p.poly(&[(10.5, 13.5), (13.5, 13.5), (13.5, 10.5)], false);
-            p.circle(8.0, 8.0, 2.5);
+            for (x, y, dx, dy) in [(2.5, 2.5, 1.0, 1.0), (13.5, 2.5, -1.0, 1.0), (2.5, 13.5, 1.0, -1.0), (13.5, 13.5, -1.0, -1.0)] {
+                p.corner(x, y, dx, dy, 3.2, 1.2);
+            }
+            p.circle(8.0, 8.0, 2.4);
+            p.dot(8.0, 8.0, 0.9);
         }
         Scale => {
-            p.rect(2.5, 7.5, 8.5, 13.5, 0.0);
+            p.rect(2.5, 7.5, 8.5, 13.5, 1.4);
             p.line(6.0, 10.0, 13.0, 3.0);
             p.poly(&[(9.5, 2.5), (13.5, 2.5), (13.5, 6.5)], false);
         }
         FitContents => {
-            // Four frame corners around the content: a compact mark for fitting the frame.
-            p.poly(&[(2.5, 6.0), (2.5, 2.5), (6.0, 2.5)], false);
-            p.poly(&[(10.0, 2.5), (13.5, 2.5), (13.5, 6.0)], false);
-            p.poly(&[(2.5, 10.0), (2.5, 13.5), (6.0, 13.5)], false);
-            p.poly(&[(10.0, 13.5), (13.5, 13.5), (13.5, 10.0)], false);
-            p.rect(5.5, 5.5, 10.5, 10.5, 0.0);
+            for (x, y, dx, dy) in [(2.5, 2.5, 1.0, 1.0), (13.5, 2.5, -1.0, 1.0), (2.5, 13.5, 1.0, -1.0), (13.5, 13.5, -1.0, -1.0)] {
+                p.corner(x, y, dx, dy, 3.5, 1.2);
+            }
+            p.rect(5.5, 5.5, 10.5, 10.5, 1.2);
         }
         Hand => {
             hand(p);
         }
         Frame => {
-            // Inset a unit from the box: four long hinted strokes read heavier than the
-            // anti-aliased outlines beside them at full size (#737).
-            p.line(5.5, 3.0, 5.5, 13.0);
-            p.line(10.5, 3.0, 10.5, 13.0);
-            p.line(3.0, 5.5, 13.0, 5.5);
-            p.line(3.0, 10.5, 13.0, 10.5);
+            p.line(5.2, 2.5, 5.2, 13.5);
+            p.line(10.8, 2.5, 10.8, 13.5);
+            p.line(2.5, 5.2, 13.5, 5.2);
+            p.line(2.5, 10.8, 13.5, 10.8);
         }
         Section | Section2 => {
-            p.rect(2.5, 5.5, 13.5, 13.5, 1.0);
-            p.fill_rect(2.0, 2.0, 9.0, 6.0, 1.0);
+            p.rect(2.5, 5.5, 13.5, 13.5, 1.6);
+            p.fill_rect(2.0, 2.0, 9.2, 6.0, 1.4);
         }
         Slice => {
             // A knife, one silhouette (#739): a slim blade to the top right, outlined like the
@@ -368,6 +369,16 @@ fn draw(p: &P, icon: Icon) {
             p.poly(&[(13.5, 6.5), (13.5, 13.5), (6.5, 13.5)], false);
             p.line(9.5, 9.5, 13.5, 13.5);
         }
+        Blur => {
+            // A clean soft-focus mark: a filled droplet core inside two dashed/open halo rings.
+            p.dot(8.0, 8.0, 2.2);
+            p.poly(&arc_pts(8.0, 8.0, 4.3, -0.5, 1.3).collect::<Vec<_>>(), false);
+            p.poly(&arc_pts(8.0, 8.0, 4.3, 2.6, 4.4).collect::<Vec<_>>(), false);
+            p.poly(&arc_pts(8.0, 8.0, 6.4, 0.2, 1.4).collect::<Vec<_>>(), false);
+            p.poly(&arc_pts(8.0, 8.0, 6.4, 1.8, 3.0).collect::<Vec<_>>(), false);
+            p.poly(&arc_pts(8.0, 8.0, 6.4, 3.4, 4.6).collect::<Vec<_>>(), false);
+            p.poly(&arc_pts(8.0, 8.0, 6.4, 5.0, 6.2).collect::<Vec<_>>(), false);
+        }
         Perspective => {
             // A plane that narrows toward the top, with its far corners marked and its centre line.
             p.poly(&[(5.0, 3.5), (11.0, 3.5), (14.0, 13.0), (2.0, 13.0)], true);
@@ -388,7 +399,7 @@ fn draw(p: &P, icon: Icon) {
             p.poly(&[(4.5, 1.5), (4.5, 11.5), (14.5, 11.5)], false);
             p.poly(&[(1.5, 4.5), (11.5, 4.5), (11.5, 14.5)], false);
         }
-        Rectangle => p.rect(2.5, 2.5, 13.5, 13.5, 1.0),
+        Rectangle => p.rect(2.5, 2.5, 13.5, 13.5, 1.8),
         Line => p.line(2.5, 13.5, 13.5, 2.5),
         Arrow => {
             p.line(2.5, 13.5, 13.0, 3.0);
@@ -434,23 +445,124 @@ fn draw(p: &P, icon: Icon) {
                 p.dot(x, y, 0.95);
             }
         }
+        RectGrid => {
+            p.rect(2.5, 2.5, 13.5, 13.5, 0.5);
+            p.line(6.2, 2.5, 6.2, 13.5);
+            p.line(9.8, 2.5, 9.8, 13.5);
+            p.line(2.5, 6.2, 13.5, 6.2);
+            p.line(2.5, 9.8, 13.5, 9.8);
+        }
+        PolarGrid => {
+            p.circle(8.0, 8.0, 5.5);
+            p.circle(8.0, 8.0, 2.9);
+            p.line(2.5, 8.0, 13.5, 8.0);
+            p.line(8.0, 2.5, 8.0, 13.5);
+            p.line(4.1, 4.1, 11.9, 11.9);
+            p.line(11.9, 4.1, 4.1, 11.9);
+        }
+        Arc => {
+            p.poly(&arc_pts(3.0, 13.0, 10.0, -FRAC_PI_2, 0.0).collect::<Vec<_>>(), false);
+            p.dot(3.0, 3.0, 1.0);
+            p.dot(13.0, 13.0, 1.0);
+        }
+        SpeechBalloon => {
+            p.poly(&[(3.0, 3.0), (13.0, 3.0), (13.0, 10.5), (7.5, 10.5), (4.5, 13.5), (4.5, 10.5), (3.0, 10.5)], true);
+        }
+        Callout => {
+            p.rect(6.5, 2.5, 14.0, 9.0, 1.0);
+            p.poly(&[(2.0, 13.5), (4.5, 5.8), (6.5, 5.8)], false);
+        }
+        Knife => {
+            p.line(3.0, 13.0, 13.0, 3.0);
+            p.poly(&[(5.5, 10.5), (11.5, 4.5), (13.0, 6.0), (7.0, 12.0)], false);
+        }
+        Pucker => {
+            p.dot(8.0, 8.0, 1.3);
+            p.line(2.5, 2.5, 6.0, 6.0);
+            p.line(13.5, 2.5, 10.0, 6.0);
+            p.line(2.5, 13.5, 6.0, 10.0);
+            p.line(13.5, 13.5, 10.0, 10.0);
+        }
+        Bloat => {
+            p.circle(8.0, 8.0, 2.5);
+            p.line(8.0, 2.0, 8.0, 5.0);
+            p.line(8.0, 11.0, 8.0, 14.0);
+            p.line(2.0, 8.0, 5.0, 8.0);
+            p.line(11.0, 8.0, 14.0, 8.0);
+        }
+        Scallop => {
+            p.poly(
+                &[
+                    (2.0, 10.0),
+                    (3.5, 6.0),
+                    (5.0, 10.0),
+                    (6.5, 6.0),
+                    (8.0, 10.0),
+                    (9.5, 6.0),
+                    (11.0, 10.0),
+                    (12.5, 6.0),
+                    (14.0, 10.0),
+                ],
+                false,
+            );
+        }
+        Diamond => {
+            p.poly(&[(8.0, 2.5), (13.5, 8.0), (8.0, 13.5), (2.5, 8.0)], true);
+        }
+        Crystallize => {
+            p.poly(&[(8.0, 2.0), (10.0, 6.0), (14.0, 8.0), (10.0, 10.0), (8.0, 14.0), (6.0, 10.0), (2.0, 8.0), (6.0, 6.0)], true);
+        }
+        Wrinkle => {
+            p.poly(&[(2.0, 8.0), (4.0, 4.5), (5.5, 11.0), (7.5, 5.5), (9.5, 10.5), (11.0, 4.0), (14.0, 8.0)], false);
+        }
+        Cross => {
+            p.poly(
+                &[
+                    (6.0, 2.5),
+                    (10.0, 2.5),
+                    (10.0, 6.0),
+                    (13.5, 6.0),
+                    (13.5, 10.0),
+                    (10.0, 10.0),
+                    (10.0, 13.5),
+                    (6.0, 13.5),
+                    (6.0, 10.0),
+                    (2.5, 10.0),
+                    (2.5, 6.0),
+                    (6.0, 6.0),
+                ],
+                true,
+            );
+        }
+        BlockArrow => {
+            p.poly(&[(2.5, 6.0), (8.5, 6.0), (8.5, 3.0), (13.5, 8.0), (8.5, 13.0), (8.5, 10.0), (2.5, 10.0)], true);
+        }
+        Heart => {
+            p.poly(
+                &[(8.0, 13.5), (3.0, 8.6), (2.5, 5.5), (4.5, 3.5), (6.8, 3.8), (8.0, 5.6), (9.2, 3.8), (11.5, 3.5), (13.5, 5.5), (13.0, 8.6)],
+                true,
+            );
+        }
+        Shield => {
+            p.poly(&[(8.0, 2.5), (13.0, 4.5), (12.5, 9.2), (8.0, 13.5), (3.5, 9.2), (3.0, 4.5)], true);
+        }
         Spiral => {
             let at = |t: f32| (8.0 + 6.0 * t * (TAU * 2.25 * t).cos(), 8.0 + 6.0 * t * (TAU * 2.25 * t).sin());
             p.path(&(0..=40).map(|i| at(i as f32 / 40.0)).collect::<Vec<_>>(), false);
         }
         Image => {
-            p.rect(2.5, 3.5, 13.5, 12.5, 1.0);
-            p.poly(&[(2.5, 11.5), (6.0, 8.0), (9.0, 11.0), (10.5, 9.5), (13.5, 12.5)], false);
-            p.dot(10.5, 6.5, 1.1);
+            p.rect(2.3, 3.0, 13.7, 13.0, 1.8);
+            p.poly(&[(2.5, 11.5), (6.0, 7.8), (9.0, 10.8), (10.8, 9.0), (13.5, 12.2)], false);
+            p.dot(10.5, 6.0, 1.15);
         }
         Video => {
-            p.rect(2.5, 3.5, 13.5, 12.5, 1.0);
-            p.fill(&[(6.5, 5.5), (10.5, 8.0), (6.5, 10.5)]);
+            p.rect(2.3, 3.0, 13.7, 13.0, 1.8);
+            p.fill(&[(6.5, 5.2), (11.0, 8.0), (6.5, 10.8)]);
         }
         Pen => {
-            p.poly(&[(8.0, 2.0), (12.5, 8.5), (10.5, 13.5), (5.5, 13.5), (3.5, 8.5)], true);
-            p.line(8.0, 2.0, 8.0, 7.0);
-            p.dot(8.0, 8.8, 1.2);
+            p.poly(&[(8.0, 2.0), (12.6, 8.4), (10.6, 13.5), (5.4, 13.5), (3.4, 8.4)], true);
+            p.line(8.0, 2.0, 8.0, 7.2);
+            p.dot(8.0, 8.8, 1.25);
         }
         Bspline => {
             // A smooth curve over four control points, drawn with the control polygon's dots.
@@ -532,12 +644,11 @@ fn draw(p: &P, icon: Icon) {
             p.poly(&[(2.5, 7.0), (4.5, 3.5), (6.5, 7.0), (8.5, 3.5), (10.5, 7.0), (12.5, 3.5), (13.5, 7.0)], false);
         }
         Swatches => {
-            // The Swatches tab: four colour chips in a grid, one of them marked.
-            p.poly(&[(2.0, 2.0), (7.0, 2.0), (7.0, 7.0), (2.0, 7.0)], true);
-            p.poly(&[(9.0, 2.0), (14.0, 2.0), (14.0, 7.0), (9.0, 7.0)], true);
-            p.poly(&[(2.0, 9.0), (7.0, 9.0), (7.0, 14.0), (2.0, 14.0)], true);
-            p.poly(&[(9.0, 9.0), (14.0, 9.0), (14.0, 14.0), (9.0, 14.0)], true);
-            p.dot(11.5, 11.5, 1.2);
+            p.fill_rect(2.2, 2.2, 7.0, 7.0, 1.4);
+            p.fill_rect(9.0, 2.2, 13.8, 7.0, 1.4);
+            p.fill_rect(2.2, 9.0, 7.0, 13.8, 1.4);
+            p.rect(9.0, 9.0, 13.8, 13.8, 1.4);
+            p.dot(11.4, 11.4, 1.1);
         }
         Curvature => {
             // The Curvature tool: a smooth arch through three points, with no handles.
@@ -557,12 +668,16 @@ fn draw(p: &P, icon: Icon) {
             p.line(9.0, 4.5, 11.5, 7.0);
         }
         Text => {
-            // Inset like the Frame mark, so its long strokes don't outweigh the outlines (#737).
-            p.line(3.0, 3.5, 12.0, 3.5);
-            p.line(7.5, 3.0, 7.5, 12.5);
-            p.line(3.5, 3.0, 3.5, 5.5);
-            p.line(11.5, 3.0, 11.5, 5.5);
-            p.line(5.5, 12.5, 9.5, 12.5);
+            p.line(3.2, 3.2, 12.8, 3.2);
+            p.line(8.0, 3.2, 8.0, 13.0);
+            p.line(3.2, 3.2, 3.2, 5.2);
+            p.line(12.8, 3.2, 12.8, 5.2);
+            p.line(6.0, 13.0, 10.0, 13.0);
+        }
+        TextBox => {
+            p.rect(2.3, 3.2, 13.7, 12.8, 1.6);
+            p.line(5.0, 6.5, 11.0, 6.5);
+            p.line(5.0, 9.5, 9.2, 9.5);
         }
         TextOnPath => {
             // A small T above the curve it follows.
@@ -575,7 +690,7 @@ fn draw(p: &P, icon: Icon) {
             b.push((2.5, 13.5));
             p.path(&b, true);
         }
-        Actions => p.poly(&[(9.0, 2.0), (3.5, 9.0), (7.5, 9.0), (6.5, 14.0), (12.5, 7.0), (8.5, 7.0)], true),
+        Actions => p.poly(&[(8.8, 1.8), (3.8, 8.8), (7.8, 8.8), (6.8, 14.2), (12.2, 7.2), (8.2, 7.2)], true),
         Chevron => p.poly(&[(4.5, 6.0), (8.0, 9.5), (11.5, 6.0)], false),
         ChevronUp => p.poly(&[(4.5, 10.0), (8.0, 6.5), (11.5, 10.0)], false),
         ChevronRight => p.poly(&[(6.0, 4.5), (9.5, 8.0), (6.0, 11.5)], false),
@@ -596,27 +711,28 @@ fn draw(p: &P, icon: Icon) {
         }
         Eye | EyeOff => {
             // An almond (two arcs meeting at the corners) with the pupil.
-            let (r, cy, half) = (7.0f32, 7.5f32, 5.5f32);
+            let (r, cy, half) = (7.2f32, 8.0f32, 5.8f32);
             let a = (half / r).asin();
             let d = r * a.cos();
             let mut e: Vec<(f32, f32)> = arc_pts(8.0, cy + d, r, -FRAC_PI_2 - a, -FRAC_PI_2 + a).collect();
             e.extend(arc_pts(8.0, cy - d, r, FRAC_PI_2 - a, FRAC_PI_2 + a));
             p.path(&e, true);
             if icon == Eye {
-                p.circle(8.0, cy, 2.0);
+                p.circle(8.0, cy, 2.2);
+                p.dot(8.0, cy, 0.9);
             } else {
-                p.line(3.0, 13.0, 13.0, 2.0);
+                p.line(3.0, 13.0, 13.0, 3.0);
             }
         }
         Lock | Unlock => {
-            p.rect(3.5, 7.5, 12.5, 13.5, 1.0);
-            p.dot(8.0, 10.5, 1.0);
+            p.rect(3.5, 7.2, 12.5, 13.5, 1.8);
+            p.dot(8.0, 10.3, 1.0);
             if icon == Lock {
-                p.line(5.5, 7.5, 5.5, 5.5);
-                p.line(10.5, 7.5, 10.5, 5.5);
-                p.arc(8.0, 5.5, 2.5, PI, TAU);
+                p.line(5.5, 7.2, 5.5, 5.2);
+                p.line(10.5, 7.2, 10.5, 5.2);
+                p.arc(8.0, 5.2, 2.5, PI, TAU);
             } else {
-                p.line(10.5, 7.5, 10.5, 4.5);
+                p.line(10.5, 7.2, 10.5, 4.5);
                 p.arc(13.0, 4.5, 2.5, PI, TAU);
             }
         }
@@ -657,62 +773,62 @@ fn draw(p: &P, icon: Icon) {
             p.poly(&[(3.5, 2.5), (9.5, 2.5), (12.5, 5.5), (12.5, 13.5), (3.5, 13.5)], true);
             p.poly(&[(9.5, 2.5), (9.5, 5.5), (12.5, 5.5)], false);
         }
-        Check => p.poly(&[(3.0, 8.5), (6.5, 12.0), (13.0, 4.5)], false),
+        Check => p.poly(&[(3.2, 8.2), (6.6, 11.6), (12.8, 4.6)], false),
         Close => {
-            p.line(4.0, 4.0, 12.0, 12.0);
-            p.line(12.0, 4.0, 4.0, 12.0);
+            p.line(4.2, 4.2, 11.8, 11.8);
+            p.line(11.8, 4.2, 4.2, 11.8);
         }
-        WinMinimize => p.line(3.0, 8.5, 13.0, 8.5),
-        WinMaximize => p.rect(3.5, 3.5, 12.5, 12.5, 0.0),
+        WinMinimize => p.line(3.5, 8.0, 12.5, 8.0),
+        WinMaximize => p.rect(3.5, 3.5, 12.5, 12.5, 1.2),
         WinRestore => {
             // A window in front of another.
-            p.rect(3.5, 5.5, 10.5, 12.5, 0.0);
+            p.rect(3.5, 5.5, 10.5, 12.5, 1.2);
             p.poly(&[(5.5, 5.5), (5.5, 3.5), (12.5, 3.5), (12.5, 10.5), (10.5, 10.5)], false);
         }
         Search => {
-            p.circle(7.0, 7.0, 4.5);
-            p.line(10.5, 10.5, 14.0, 14.0);
+            p.circle(7.2, 7.2, 4.4);
+            p.line(10.4, 10.4, 13.8, 13.8);
         }
         Grid | LayoutGrid => draw_grid_layoutgrid(p),
         AlignLeft => {
-            p.line(2.5, 2.0, 2.5, 14.0);
-            p.fill_rect(4.0, 4.0, 13.0, 7.0, 0.0);
-            p.fill_rect(4.0, 9.0, 9.0, 12.0, 0.0);
+            p.line(2.5, 2.2, 2.5, 13.8);
+            p.fill_rect(4.5, 4.0, 13.0, 7.0, 1.0);
+            p.fill_rect(4.5, 9.0, 9.5, 12.0, 1.0);
         }
         AlignHCenter => {
-            p.line(7.5, 2.0, 7.5, 14.0);
-            p.fill_rect(2.0, 4.0, 13.0, 7.0, 0.0);
-            p.fill_rect(4.0, 9.0, 11.0, 12.0, 0.0);
+            p.line(8.0, 2.2, 8.0, 13.8);
+            p.fill_rect(2.5, 4.0, 13.5, 7.0, 1.0);
+            p.fill_rect(4.5, 9.0, 11.5, 12.0, 1.0);
         }
         AlignRight => {
-            p.line(13.5, 2.0, 13.5, 14.0);
-            p.fill_rect(3.0, 4.0, 12.0, 7.0, 0.0);
-            p.fill_rect(7.0, 9.0, 12.0, 12.0, 0.0);
+            p.line(13.5, 2.2, 13.5, 13.8);
+            p.fill_rect(3.0, 4.0, 11.5, 7.0, 1.0);
+            p.fill_rect(6.5, 9.0, 11.5, 12.0, 1.0);
         }
         AlignTop => {
-            p.line(2.0, 2.5, 14.0, 2.5);
-            p.fill_rect(4.0, 4.0, 7.0, 13.0, 0.0);
-            p.fill_rect(9.0, 4.0, 12.0, 9.0, 0.0);
+            p.line(2.2, 2.5, 13.8, 2.5);
+            p.fill_rect(4.0, 4.5, 7.0, 13.0, 1.0);
+            p.fill_rect(9.0, 4.5, 12.0, 9.5, 1.0);
         }
         AlignVCenter => {
-            p.line(2.0, 7.5, 14.0, 7.5);
-            p.fill_rect(4.0, 2.0, 7.0, 13.0, 0.0);
-            p.fill_rect(9.0, 4.0, 12.0, 11.0, 0.0);
+            p.line(2.2, 8.0, 13.8, 8.0);
+            p.fill_rect(4.0, 2.5, 7.0, 13.5, 1.0);
+            p.fill_rect(9.0, 4.5, 12.0, 11.5, 1.0);
         }
         AlignBottom => {
-            p.line(2.0, 13.5, 14.0, 13.5);
-            p.fill_rect(4.0, 3.0, 7.0, 12.0, 0.0);
-            p.fill_rect(9.0, 7.0, 12.0, 12.0, 0.0);
+            p.line(2.2, 13.5, 13.8, 13.5);
+            p.fill_rect(4.0, 3.0, 7.0, 11.5, 1.0);
+            p.fill_rect(9.0, 6.5, 12.0, 11.5, 1.0);
         }
         DistributeH | Gap => {
-            p.line(2.5, 2.0, 2.5, 14.0);
-            p.line(13.5, 2.0, 13.5, 14.0);
-            p.fill_rect(6.0, 4.0, 10.0, 12.0, 0.0);
+            p.line(2.5, 2.2, 2.5, 13.8);
+            p.line(13.5, 2.2, 13.5, 13.8);
+            p.fill_rect(6.0, 4.2, 10.0, 11.8, 1.0);
         }
         DistributeV => {
-            p.line(2.0, 2.5, 14.0, 2.5);
-            p.line(2.0, 13.5, 14.0, 13.5);
-            p.fill_rect(4.0, 6.0, 12.0, 10.0, 0.0);
+            p.line(2.2, 2.5, 13.8, 2.5);
+            p.line(2.2, 13.5, 13.8, 13.5);
+            p.fill_rect(4.2, 6.0, 11.8, 10.0, 1.0);
         }
         Rotate => p.arc_arrow(8.0, 8.5, 5.0, -PI * 0.55, PI * 1.25),
         Reset => p.arc_arrow(8.0, 8.5, 5.0, -PI * 0.45, -PI * 2.25),
@@ -811,15 +927,14 @@ fn draw(p: &P, icon: Icon) {
             }
         }
         Menu => {
-            for y in [3.5, 7.5, 11.5] {
-                p.line(2.0, y, 14.0, y);
+            for y in [4.0, 8.0, 12.0] {
+                p.line(2.5, y, 13.5, y);
             }
         }
-        Play => p.fill(&[(4.5, 2.5), (13.5, 8.0), (4.5, 13.5)]),
+        Play => p.fill(&[(4.8, 2.8), (13.2, 8.0), (4.8, 13.2)]),
         Home => {
-            // Unhinted so the roof's peak stays centred; the floor stops at the door.
-            p.path(&[(6.5, 13.5), (3.5, 13.5), (3.5, 7.0), (8.0, 2.8), (12.5, 7.0), (12.5, 13.5), (9.5, 13.5)], false);
-            p.poly(&[(6.5, 13.5), (6.5, 9.5), (9.5, 9.5), (9.5, 13.5)], false);
+            p.path(&[(6.4, 13.5), (3.2, 13.5), (3.2, 7.0), (8.0, 2.6), (12.8, 7.0), (12.8, 13.5), (9.6, 13.5)], false);
+            p.poly(&[(6.4, 13.5), (6.4, 9.2), (9.6, 9.2), (9.6, 13.5)], false);
         }
         Bell => {
             let mut b = vec![(2.5, 11.5), (4.0, 10.0), (4.0, 7.0)];
@@ -829,9 +944,9 @@ fn draw(p: &P, icon: Icon) {
             p.arc(8.0, 12.0, 1.8, 0.0, PI);
         }
         Panels => {
-            p.rect(2.5, 3.5, 13.5, 12.5, 1.0);
-            p.line(5.5, 4.0, 5.5, 12.0);
-            p.line(10.5, 4.0, 10.5, 12.0);
+            p.rect(2.2, 3.0, 13.8, 13.0, 1.8);
+            p.line(5.6, 3.2, 5.6, 12.8);
+            p.line(10.4, 3.2, 10.4, 12.8);
         }
         Help => {
             p.circle(8.0, 8.0, 6.0);
@@ -909,9 +1024,9 @@ fn draw(p: &P, icon: Icon) {
             p.line(8.5, 4.5, 8.5, 13.5);
         }
         Layers => {
-            p.poly(&[(8.0, 2.5), (14.0, 5.5), (8.0, 8.5), (2.0, 5.5)], true);
-            p.poly(&[(2.0, 8.0), (8.0, 11.0), (14.0, 8.0)], false);
-            p.poly(&[(2.0, 10.5), (8.0, 13.5), (14.0, 10.5)], false);
+            p.poly(&[(8.0, 2.5), (13.8, 5.5), (8.0, 8.5), (2.2, 5.5)], true);
+            p.poly(&[(2.2, 8.2), (8.0, 11.2), (13.8, 8.2)], false);
+            p.poly(&[(2.2, 10.8), (8.0, 13.8), (13.8, 10.8)], false);
         }
         Blend => {
             p.circle(6.0, 8.0, 4.0);

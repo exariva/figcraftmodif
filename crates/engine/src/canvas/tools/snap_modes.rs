@@ -7,8 +7,8 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use figcraft_doc::{Document, NodeId, NodeKind};
-use figcraft_geom::kurbo::{CubicBez, ParamCurve};
 use figcraft_geom::Point;
+use figcraft_geom::kurbo::{CubicBez, ParamCurve};
 
 /// A snapping mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,11 +116,7 @@ pub fn points(doc: &Document, page: NodeId, skip: &[NodeId], nodes_too: bool) ->
 /// Where the curves cross each other (each curve cut into short straight pieces; a few tenths of a
 /// pixel off at worst, which a snap radius swallows).
 pub fn crossings(curves: &[CubicBez]) -> Vec<Point> {
-    let polys: Vec<Vec<Point>> = curves
-        .iter()
-        .take(MAX_CROSS_CURVES)
-        .map(|c| (0..=FLAT).map(|i| c.eval(i as f64 / FLAT as f64)).collect())
-        .collect();
+    let polys: Vec<Vec<Point>> = curves.iter().take(MAX_CROSS_CURVES).map(|c| (0..=FLAT).map(|i| c.eval(i as f64 / FLAT as f64)).collect()).collect();
     let boxes: Vec<[f64; 4]> = polys
         .iter()
         .map(|p| {

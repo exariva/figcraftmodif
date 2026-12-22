@@ -61,7 +61,9 @@ pub(super) fn apply(p: &mut Pixmap, radius: f64, boost: f64) {
                     let (x0, x1) = (x.saturating_sub(*hw), (x + hw + 1).min(w));
                     inside += x1 - x0;
                     let base = sy * stride;
-                    let (Some(hi), Some(lo)) = (pre.get(base + x1 * 5..base + x1 * 5 + 5), pre.get(base + x0 * 5..base + x0 * 5 + 5)) else { continue };
+                    let (Some(hi), Some(lo)) = (pre.get(base + x1 * 5..base + x1 * 5 + 5), pre.get(base + x0 * 5..base + x0 * 5 + 5)) else {
+                        continue;
+                    };
                     for ((a, hi), lo) in acc.iter_mut().zip(hi).zip(lo) {
                         *a += hi - lo;
                     }

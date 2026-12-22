@@ -141,6 +141,11 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     // would hide it too).
     if !sel.is_empty() && editing.is_none() && ds.vector_edit.is_none() && !app.hides_selection(painter.ctx()) {
         size_label = selection_overlay(app, painter, ds, &doc, &sel, zoom);
+        if app.ui.workspace.is_studio() && sel.len() > 1
+            && let Some(&key_id) = sel.last()
+        {
+            draw_outline(app, painter, &doc, key_id, stroke(accent(painter), 2.25));
+        }
     }
     if app.session.tool.tool == ToolId::ShapeBuilder
         && let Some(arr) = figcraft_engine::shapebuilder::current(&app.session)
@@ -361,13 +366,20 @@ pub(super) struct SelectionGeometry {
     locked: bool,
 }
 
+pub(super) fn parse_hex_color(hex: Option<&str>, fallback: Color32) -> Color32 {
+    hex.and_then(|s| figcraft_color::Color::from_hex(s))
+        .map(|c| Color32::from_rgba_unmultiplied((c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8, (c.b * 255.0).round() as u8, (c.a * 255.0).round() as u8))
+        .unwrap_or(fallback)
+}
+
 pub(super) fn selection_geometry(app: &FigApp, painter: &egui::Painter, doc: &Arc<Document>, sel: &[NodeId]) -> SelectionGeometry {
-    let green = accent(painter);
+    let green = parse_hex_color(app.session.prefs.bbox_color.as_deref(), accent(painter));
+    let sw = app.session.prefs.bbox_stroke_width.clamp(0.5, 4.0);
     let mapping = [app.to_screen(0.0, 0.0), app.to_screen(1.0, 1.0)].map(crate::selection_cache::bits);
-    let extra = [mapping[0][0], mapping[0][1], mapping[1][0], mapping[1][1], u64::from(u32::from_le_bytes(green.to_array()))];
+    let extra = [mapping[0][0], mapping[0][1], mapping[1][0], mapping[1][1], u64::from(u32::from_le_bytes(green.to_array())), u64::from(sw.to_bits())];
     crate::selection_cache::cached(painter.ctx(), "selection overlay", doc, sel, &extra, || {
         let col = if sel.iter().any(|i| outline_colour(doc, *i, green) == COMPONENT) { COMPONENT } else { green };
-        let outlines = sel.iter().flat_map(|id| outline_shapes(app, doc, *id, stroke(col, 1.0))).collect();
+        let outlines = sel.iter().flat_map(|id| outline_shapes(app, doc, *id, stroke(col, sw))).collect();
         SelectionGeometry {
             col,
             outlines: Arc::new(outlines),
@@ -717,11 +729,13 @@ fn transform_box(
     handles: usize,
     label: Option<String>,
 ) -> Option<Rect> {
+    let sw = app.session.prefs.bbox_stroke_width.clamp(0.5, 4.0);
     if outline {
-        quad(painter, q, stroke(col, 1.0));
+        quad(painter, q, stroke(col, sw));
     }
+    let hs = (app.session.prefs.anchor_size + 1.0).clamp(5.0, 18.0);
     for c in q.iter().take(handles) {
-        let r = Rect::from_center_size(*c, vec2(8.0, 8.0));
+        let r = Rect::from_center_size(*c, vec2(hs, hs));
         painter.rect_filled(r, CornerRadius::same(1), Color32::WHITE);
         painter.rect_stroke(r, CornerRadius::same(1), stroke(col, 1.0), StrokeKind::Inside);
     }
@@ -911,7 +925,13 @@ fn width_overlay(app: &FigApp, painter: &egui::Painter, doc: &Document, ve: &fig
             painter.circle_filled(k, kr, if grab { col } else { Color32::WHITE });
             painter.circle_stroke(k, kr, stroke(col, 1.0));
             if grab || h.angle != 0.0 {
-                painter.text(k + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("{:.0}\u{b0}", h.angle), egui::FontId::proportional(11.0), col);
+                painter.text(
+                    k + egui::vec2(8.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    format!("{:.0}\u{b0}", h.angle),
+                    egui::FontId::proportional(11.0),
+                    col,
+                );
             }
         }
     };
@@ -978,21 +998,25 @@ fn vector_overlay(
     if !points {
         return;
     }
+    let anchor_col = parse_hex_color(app.session.prefs.anchor_color.as_deref(), accent(painter));
+    let handle_col = parse_hex_color(app.session.prefs.handle_color.as_deref(), accent(painter));
+    let anchor_sz = app.session.prefs.anchor_size.clamp(4.0, 16.0);
+    let handle_sz = app.session.prefs.handle_size.clamp(2.0, 10.0);
     for h in &o.handles {
         let hovered = hover == Some(VHit::Handle { seg: h.seg, start: h.start });
         let on = o.selected_handles.contains(&(h.seg, h.start));
-        bezier_handle(painter, sp(&h.vertex), sp(&h.handle), if hovered { 4.5 } else { 3.5 }, if on { accent(painter) } else { Color32::WHITE });
+        bezier_handle(painter, sp(&h.vertex), sp(&h.handle), if hovered { handle_sz + 1.0 } else { handle_sz }, if on { handle_col } else { Color32::WHITE });
     }
     for (i, v) in o.vertices.iter().enumerate() {
         let p = sp(v);
         let hovered = matches!(hover, Some(VHit::Vertex { index }) if index == i);
-        let size = if hovered { 9.0 } else { 7.0 };
+        let size = if hovered { anchor_sz + 2.0 } else { anchor_sz };
         let r = Rect::from_center_size(p, vec2(size, size));
         let on = o.selected_vertices.contains(&i);
-        painter.rect_filled(r, CornerRadius::same(5), if on { accent(painter) } else { Color32::WHITE });
-        painter.rect_stroke(r, CornerRadius::same(5), stroke(accent(painter), 1.0), StrokeKind::Inside);
+        painter.rect_filled(r, CornerRadius::same(5), if on { anchor_col } else { Color32::WHITE });
+        painter.rect_stroke(r, CornerRadius::same(5), stroke(anchor_col, 1.0), StrokeKind::Inside);
         if o.anchor == Some(i) {
-            painter.circle_stroke(p, 7.5, stroke(accent(painter), 1.0));
+            painter.circle_stroke(p, anchor_sz + 0.5, stroke(anchor_col, 1.0));
         }
     }
     // The point a press would add to the outline: the pen's ghost anchor where it is over a

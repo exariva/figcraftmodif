@@ -676,6 +676,21 @@ pub fn set_tool(s: &mut Session, tool: VTool) -> Result<()> {
     })
 }
 
+/// The Variable width tool of the toolbar is chosen: the selected layers are edited with it at once,
+/// so their width handles are there without a double-click or Enter. Already editing: just the width
+/// tool. Nothing editable selected: nothing yet (a press on a vector chooses one).
+pub(crate) fn enter_width_tool(s: &mut Session) -> Result<()> {
+    if s.ds()?.vector_edit.is_none() {
+        let ids = {
+            let ds = s.ds()?;
+            enter_targets(&ds.doc, &ds.selection)
+        };
+        let Some(ids) = ids else { return Ok(()) };
+        begin_many(s, &ids)?;
+    }
+    set_tool(s, VTool::Width)
+}
+
 /// Escape: end the pen's path first, then leave edit mode.
 pub fn escape(s: &mut Session) -> Result<()> {
     let ve = editing(s)?;

@@ -56,6 +56,7 @@ pub mod render_worker;
 pub(crate) mod selection_spacing;
 pub mod variant_add;
 pub mod widget_bar;
+pub(crate) mod text_box_bar;
 
 pub struct CanvasState {
     pub rect: Rect,
@@ -617,6 +618,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     crate::mind_handles::show(app, &ctx);
     crate::board_facilitate::show(app, &ctx, rect);
     crate::widget_bar::show(app, &ctx);
+    text_box_bar::show(app, &ctx);
     crate::variant_add::show(app, &ctx);
     crate::selection_spacing::draw(app, &painter);
     crate::comments::draw(app, &painter);

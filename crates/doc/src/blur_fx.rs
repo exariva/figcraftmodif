@@ -117,6 +117,29 @@ impl BlurKind {
     }
 }
 
+/// What a Blur FX blurs: the object's own pixels, or what lies behind it (through its shape).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BlurMode {
+    /// The layer: the object and what it holds.
+    #[default]
+    Layer,
+    /// The background: what is drawn under the object, seen through its shape.
+    Background,
+}
+
+impl BlurMode {
+    pub const ALL: [BlurMode; 2] = [BlurMode::Layer, BlurMode::Background];
+
+    /// The English name, also the translation key.
+    pub fn label(self) -> &'static str {
+        match self {
+            BlurMode::Layer => "Layer blur",
+            BlurMode::Background => "Background blur",
+        }
+    }
+}
+
 /// How a Gaussian's radius varies over the object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,15 +163,8 @@ pub enum RampMode {
 }
 
 impl RampMode {
-    pub const ALL: [RampMode; 7] = [
-        RampMode::Uniform,
-        RampMode::Linear,
-        RampMode::Radial,
-        RampMode::Tilt,
-        RampMode::Angular,
-        RampMode::Diamond,
-        RampMode::Freeform,
-    ];
+    pub const ALL: [RampMode; 7] =
+        [RampMode::Uniform, RampMode::Linear, RampMode::Radial, RampMode::Tilt, RampMode::Angular, RampMode::Diamond, RampMode::Freeform];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -233,6 +249,8 @@ impl Default for Pin {
 #[serde(rename_all = "camelCase", default)]
 pub struct BlurFx {
     pub kind: BlurKind,
+    /// Layer (the object's own pixels) or Background (what lies under it).
+    pub mode: BlurMode,
     /// Off keeps the settings but draws nothing.
     pub visible: bool,
     /// Gaussian and Low pass: the radius (units), about two standard deviations.
@@ -269,6 +287,7 @@ impl Default for BlurFx {
     fn default() -> BlurFx {
         BlurFx {
             kind: BlurKind::Gaussian,
+            mode: BlurMode::Layer,
             visible: true,
             radius: 8.0,
             amount: 50.0,
@@ -280,7 +299,8 @@ impl Default for BlurFx {
             start: (0.5, 0.0),
             end: (0.5, 1.0),
             ease: RampEase::Linear,
-            focus: 0.0,
+            // The Effects blur's default sharp share.
+            focus: 0.4,
             width: 1.0,
             height: 1.0,
             boost: 0.0,
@@ -306,6 +326,7 @@ impl BlurFx {
         let d = BlurFx::default();
         BlurFx {
             kind: self.kind,
+            mode: self.mode,
             visible: self.visible,
             radius: clean(self.radius, 0.0, MAX_RADIUS, 0.0),
             amount: clean(self.amount, 1.0, 100.0, d.amount),
@@ -362,8 +383,25 @@ impl BlurFx {
     /// How far (units) the blur spreads a shape's pixels past its box, so the layer can grow by
     /// that much and nothing is cut off. Zero for the kinds that only move pixels within the box.
     pub fn reach(&self) -> f64 {
+        self.reach_in(0.0, 0.0)
+    }
+
+    /// [`BlurFx::reach`] for an object `w` by `h` units: Spin, Zoom and Jagged edges spread by how far
+    /// the object's points are swept, so they need its size (0 by 0 measures none of that).
+    pub fn reach_in(&self, w: f64, h: f64) -> f64 {
         let b = self.sanitized();
+        let (w, h) = (if w.is_finite() { w.max(0.0) } else { 0.0 }, if h.is_finite() { h.max(0.0) } else { 0.0 });
         match b.kind {
+            BlurKind::Spin => spin_overshoot(w, h, (b.center.0 * w, b.center.1 * h), b.amount / 100.0 * 0.5) + 2.0,
+            BlurKind::Zoom => {
+                let (cx, cy) = (b.center.0 * w, b.center.1 * h);
+                let far = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].iter().fold(0.0f64, |m, (x, y)| m.max((x - cx).hypot(y - cy)));
+                let k = b.amount / 100.0 * 0.3;
+                far * k / (1.0 - k) + 2.0
+            }
+            BlurKind::Jagged => b.width.max(b.height) + 2.0,
+            BlurKind::Smart => 2.0 + b.amount / 25.0,
+            BlurKind::Directional => 2.0,
             // Three standard deviations (radius is about two) and a little for the box passes.
             BlurKind::Gaussian => b.max_radius() * 1.5 + 2.0,
             BlurKind::LowPass => b.radius * 1.5 + 2.0,
@@ -371,7 +409,6 @@ impl BlurFx {
             BlurKind::Lens => b.radius + 2.0,
             BlurKind::Motion => b.distance / 2.0 + 2.0,
             BlurKind::Soften | BlurKind::Smooth => 2.0,
-            _ => 0.0,
         }
     }
 
@@ -403,15 +440,52 @@ impl Node {
         self.plugin_data.get(PLUGIN_KEY).and_then(|text| BlurFx::from_json(text))
     }
 
-    /// This node's Blur FX if it is visible and would change something: what the renderer draws.
+    /// This node's Blur FX if it blurs the layer (not the background), is visible and would change
+    /// something: what the renderer draws on the layer.
     pub fn blur_fx_live(&self) -> Option<BlurFx> {
-        self.blur_fx().filter(|b| !b.is_noop())
+        self.blur_fx().filter(|b| b.mode == BlurMode::Layer && !b.is_noop())
     }
 
-    /// How far (units) this node's Blur FX spreads its pixels past its box; zero without one.
-    pub fn blur_fx_reach(&self) -> f64 {
-        self.blur_fx_live().map_or(0.0, |b| b.reach())
+    /// This node's Blur FX if it blurs the background (what lies under the node), is visible and
+    /// would change something.
+    pub fn blur_fx_backdrop(&self) -> Option<BlurFx> {
+        self.blur_fx().filter(|b| b.mode == BlurMode::Background && !b.is_noop())
     }
+
+    /// How far (units) this node's Blur FX spreads its pixels past its box; zero without one (and
+    /// for a background blur, which spreads nothing: see [`Node::blur_fx_backdrop_reach`]).
+    pub fn blur_fx_reach(&self) -> f64 {
+        self.blur_fx_live().map_or(0.0, |b| b.reach_in(self.width, self.height))
+    }
+
+    /// How far (units) this node's background blur reads around its box; zero without one.
+    pub fn blur_fx_backdrop_reach(&self) -> f64 {
+        self.blur_fx_backdrop().map_or(0.0, |b| b.reach_in(self.width, self.height))
+    }
+}
+
+/// How far (units) the points of a `w` by `h` box land outside it when each is swept `spread`
+/// radians either way round `c`.
+fn spin_overshoot(w: f64, h: f64, c: (f64, f64), spread: f64) -> f64 {
+    const STEPS: usize = 16;
+    let mut worst = 0.0f64;
+    let mut visit = |x: f64, y: f64| {
+        let (dx, dy) = (x - c.0, y - c.1);
+        let (r, a0) = (dx.hypot(dy), dy.atan2(dx));
+        for i in 0..=4 {
+            let a = a0 + spread * (i as f64 / 2.0 - 1.0);
+            let (px, py) = (c.0 + r * a.cos(), c.1 + r * a.sin());
+            worst = worst.max(-px).max(px - w).max(-py).max(py - h);
+        }
+    };
+    for i in 0..=STEPS {
+        let t = i as f64 / STEPS as f64;
+        visit(t * w, 0.0);
+        visit(t * w, h);
+        visit(0.0, t * h);
+        visit(w, t * h);
+    }
+    worst.max(0.0)
 }
 
 #[cfg(test)]

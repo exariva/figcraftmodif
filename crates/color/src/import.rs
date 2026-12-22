@@ -3,8 +3,8 @@
 //! the order it appears, each colour once. A link such as `coolors.co/264653-2a9d8f-e9c46a` carries its colours
 //! as six-digit codes in the path, so those are taken too. A long list can be cut to its most distinct colours.
 
-use crate::spaces::color_difference;
 use crate::Color;
+use crate::spaces::color_difference;
 
 /// The most colours a paste is read for.
 pub const MAX_PASTED: usize = 512;
@@ -54,7 +54,10 @@ pub fn scrape_colors(text: &str) -> Vec<Color> {
     }
     // A link of six-digit codes (coolors.co/264653-2a9d8f-e9c46a): each part of the path that is six hex digits.
     if text.contains("://") || text.contains("coolors") || text.contains('/') {
-        let tokens: Vec<&str> = text.split(['/', '-', '?', '&', '=', ',', ' ', '\n', '"', '\'']).filter(|t| t.len() == 6 && t.bytes().all(|c| c.is_ascii_hexdigit())).collect();
+        let tokens: Vec<&str> = text
+            .split(['/', '-', '?', '&', '=', ',', ' ', '\n', '"', '\''])
+            .filter(|t| t.len() == 6 && t.bytes().all(|c| c.is_ascii_hexdigit()))
+            .collect();
         if tokens.len() >= 2 {
             for t in tokens {
                 if let Some(c) = Color::parse_css(&format!("#{t}")) {

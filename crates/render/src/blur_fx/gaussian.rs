@@ -6,15 +6,18 @@
 //! and blends each pixel between the two levels around its own radius. Each level is one Gaussian
 //! made by `fx::blur` (three box passes, linear in the pixel count whatever the radius, parallel for
 //! large pixmaps), so the cost is a handful of uniform blurs, and it does not depend on the shape:
-//! a shape only decides which radius a pixel wants ([`Ramp::sigma`], [`field`]). Written for Blur FX
-//! on the same plan as the Layer blur's progressive mode, with its own easing, and without touching
-//! that code.
+//! a shape only decides which radius a pixel wants ([`Ramp::sigma`], [`field`]).
+//!
+//! Uniform, Linear, Radial and Tilt-shift are not made here: they call the Layer blur's own code
+//! (`crate::blur`), so they give the same pixels as the Effects blur. The shapes it lacks (Angular,
+//! Diamond, Freeform) are made here on the same plan.
 //!
 //! To add a ramp shape: a variant of [`Shape`], its arm in [`Ramp::sigma`], and its mode in
 //! `figcraft_doc::blur_fx::RampMode` with the mapping in [`apply`].
 
 use std::f64::consts::PI;
 
+use figcraft_doc::BlurEase;
 use figcraft_doc::blur_fx::{BlurFx, RampEase, RampMode};
 use figcraft_geom::Point;
 use tiny_skia::{IntRect, Pixmap};
@@ -46,24 +49,36 @@ pub(super) fn apply(p: &mut Pixmap, b: &BlurFx, f: &Frame) {
             }
             return;
         }
-        RampMode::Linear => Shape::Line,
-        RampMode::Radial => Shape::Round,
-        RampMode::Tilt => Shape::Band,
+        RampMode::Linear | RampMode::Radial | RampMode::Tilt => {
+            // The Layer blur's own ramp: the same pixels as the Effects blur.
+            let shape = match b.ramp {
+                RampMode::Radial => crate::blur::Shape::Round,
+                RampMode::Tilt => crate::blur::Shape::Band,
+                _ => crate::blur::Shape::Line,
+            };
+            let look = crate::blur::Look { shape, ease: effect_ease(b.ease), focus: b.focus };
+            crate::blur::progressive_shaped(p, sigma(b.start_radius), end, f.start, f.end, look);
+            return;
+        }
         RampMode::Angular => Shape::Angle,
         RampMode::Diamond => Shape::Diamond,
     };
     ramp(p, sigma(b.start_radius), end, f.start, f.end, Look { shape, ease: b.ease, focus: b.focus });
 }
 
-/// What the radius follows from the start point.
+/// The Layer blur's name for one of the easings.
+fn effect_ease(e: RampEase) -> BlurEase {
+    match e {
+        RampEase::Linear => BlurEase::Linear,
+        RampEase::EaseIn => BlurEase::EaseIn,
+        RampEase::EaseOut => BlurEase::EaseOut,
+        RampEase::EaseInOut => BlurEase::EaseInOut,
+    }
+}
+
+/// What the radius follows from the start point (the shapes the Layer blur does not have).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Shape {
-    /// Along the line start to end.
-    Line,
-    /// The distance from the line's start, either side of it (a tilt-shift band).
-    Band,
-    /// The distance from the start point (a round sharp area).
-    Round,
     /// The angle round the start point from the line's direction: 0 along it, 1 straight behind.
     Angle,
     /// The distance from the start point as a diamond whose corners lie on the line and across it.
@@ -89,10 +104,6 @@ struct Ramp {
     ey: f64,
     s0: f64,
     s1: f64,
-    /// `t` at pixel (0, 0)'s centre and its change per pixel across and down.
-    t0: f64,
-    tx: f64,
-    ty: f64,
 }
 
 impl Ramp {
@@ -103,26 +114,17 @@ impl Ramp {
             return None;
         }
         let len = len2.sqrt();
-        let (tx, ty) = (d.x / len2, d.y / len2);
-        Some(Ramp { look, a, len, ex: d.x / len, ey: d.y / len, s0, s1, t0: (0.5 - a.x) * tx + (0.5 - a.y) * ty, tx, ty })
+        Some(Ramp { look, a, len, ex: d.x / len, ey: d.y / len, s0, s1 })
     }
 
     fn sigma(&self, x: f64, y: f64) -> f64 {
+        let (dx, dy) = (x + 0.5 - self.a.x, y + 0.5 - self.a.y);
+        let (along, across) = (dx * self.ex + dy * self.ey, dy * self.ex - dx * self.ey);
         let v = match self.look.shape {
-            Shape::Line => self.t0 + x * self.tx + y * self.ty,
-            Shape::Band => (self.t0 + x * self.tx + y * self.ty).abs(),
-            Shape::Round => (x + 0.5 - self.a.x).hypot(y + 0.5 - self.a.y) / self.len,
-            Shape::Angle | Shape::Diamond => {
-                let (dx, dy) = (x + 0.5 - self.a.x, y + 0.5 - self.a.y);
-                let (along, across) = (dx * self.ex + dy * self.ey, dy * self.ex - dx * self.ey);
-                if self.look.shape == Shape::Angle {
-                    across.atan2(along).abs() / PI
-                } else {
-                    (along.abs() + across.abs()) / self.len
-                }
-            }
+            Shape::Angle => across.atan2(along).abs() / PI,
+            Shape::Diamond => (along.abs() + across.abs()) / self.len,
         };
-        let focus = if self.look.shape == Shape::Line { 0.0 } else { self.look.focus.clamp(0.0, 0.95) };
+        let focus = self.look.focus.clamp(0.0, 0.95);
         let t = self.look.ease.apply((v - focus) / (1.0 - focus));
         self.s0 + (self.s1 - self.s0) * t
     }
@@ -177,7 +179,8 @@ pub(super) fn ramp(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point, look: L
 /// pin it is on and a blend of the near ones elsewhere. Nothing happens without pins.
 pub(super) fn field(p: &mut Pixmap, pins: &[(Point, f64)]) {
     let cap = |s: f64| if s.is_finite() { s.clamp(0.0, fx::MAX_SIGMA) } else { 0.0 };
-    let pins: Vec<(f64, f64, f64)> = pins.iter().filter(|(at, _)| at.x.is_finite() && at.y.is_finite()).map(|(at, s)| (at.x, at.y, cap(*s))).collect();
+    let pins: Vec<(f64, f64, f64)> =
+        pins.iter().filter(|(at, _)| at.x.is_finite() && at.y.is_finite()).map(|(at, s)| (at.x, at.y, cap(*s))).collect();
     if pins.is_empty() {
         return;
     }

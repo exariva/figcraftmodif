@@ -14,6 +14,8 @@ use crate::colorpicker::PickerTarget;
 use crate::theme::semibold;
 use crate::{FigApp, RightTab};
 
+mod blur_fx;
+
 pub(crate) const PINK: Color32 = Color32::from_rgb(0xF2, 0x48, 0x8C);
 
 pub(crate) fn pink_label(painter: &egui::Painter, label: String, center: Pos2) {
@@ -33,6 +35,8 @@ enum Drag {
     Gap { id: NodeId, start: Pos2, value: f64, vertical: bool, key: &'static str },
     /// Progressive blur of effect `index`: 0 = start point, 1 = end point.
     Blur { id: NodeId, index: usize, which: usize },
+    /// A Blur FX point of the Blur tool (see `blur_fx.rs`): which handle it is.
+    BlurFx { id: NodeId, which: usize },
     /// Image crop: corner 0..4 (tl, tr, br, bl) scales about the opposite corner, 4 moves.
     Crop { id: NodeId, fills: bool, index: usize, which: usize, start: (f64, f64), rect: (f64, f64, f64, f64) },
 }
@@ -632,6 +636,9 @@ pub fn draw(app: &mut FigApp, painter: &egui::Painter) {
         }
         return;
     }
+    if blur_fx::draw(app, painter) {
+        return;
+    }
     if let Some((id, _, e)) = blur_target(app, painter.ctx()) {
         let Some([a, b]) = blur_points(app, id, &e) else { return };
         painter.line_segment([a, b], Stroke::new(2.0, Color32::WHITE));
@@ -833,6 +840,14 @@ pub fn input(app: &mut FigApp, ctx: &egui::Context, pos: Pos2) -> Input {
         }
         return Input::Captured;
     }
+    if let Some((id, which)) = blur_fx::hit(app, pos) {
+        ctx.set_cursor_icon(egui::CursorIcon::Grab);
+        if pressed {
+            let _ = app.session.begin_interaction("Blur");
+            ctx.data_mut(|d| d.insert_temp(drag_id(), Drag::BlurFx { id, which }));
+        }
+        return Input::Captured;
+    }
     if let Some((id, index, e)) = blur_target(app, ctx) {
         let hit = blur_points(app, id, &e).and_then(|pts| pts.iter().position(|p| (*p - pos).length() <= 8.0));
         if let Some(which) = hit {
@@ -951,6 +966,7 @@ fn apply(app: &mut FigApp, drag: &Drag, pos: Pos2, modifiers: egui::Modifiers) {
             let _ = app.session.execute(cmd, &json!({"ids": [id], "index": index, "paint": paint}));
             let _: Option<Paint> = None;
         }
+        Drag::BlurFx { id, which } => blur_fx::drag(app, *id, *which, pos),
         Drag::Blur { id, index, which } => {
             let Some(u) = screen_to_unit(app, *id, pos) else { return };
             let Some(mut e) = app.session.doc().ok().and_then(|d| d.node(*id)).and_then(|n| n.effects.get(*index)).cloned() else { return };

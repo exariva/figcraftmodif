@@ -92,7 +92,13 @@ fn stroked(doc: &Document, id: NodeId) -> Option<Stroked> {
 
 /// Width handles for `(index, t, (left, right) side scales, angle)` on every subpath, as drawn at
 /// `zoom` (page coordinates). The handles lie along the cross-section, turned by its angle.
-fn handles(doc: &Document, id: NodeId, st: &Stroked, pts: impl Iterator<Item = (usize, f64, (f64, f64), f64)> + Clone, zoom: f64) -> Vec<WidthHandle> {
+fn handles(
+    doc: &Document,
+    id: NodeId,
+    st: &Stroked,
+    pts: impl Iterator<Item = (usize, f64, (f64, f64), f64)> + Clone,
+    zoom: f64,
+) -> Vec<WidthHandle> {
     let w = doc.world_transform(id);
     let min = HANDLE_MIN_PX / zoom.max(1e-6);
     let mut out = Vec::new();
@@ -282,6 +288,20 @@ fn width_point(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"index": selected, "points": prof.points.len()}))
 }
 
+/// The topmost visible, unlocked vector on `page` whose stroke `p` is on (or on whose width handles
+/// or points it is), for the toolbar Variable width tool to take as the edited layer.
+fn width_target_at(doc: &Document, page: NodeId, p: Point, zoom: f64) -> Option<NodeId> {
+    let mut stack: Vec<NodeId> = doc.node(page).map(|n| n.children.clone()).unwrap_or_default();
+    while let Some(id) = stack.pop() {
+        let Some(n) = doc.node(id).filter(|n| n.visible && !n.locked) else { continue };
+        stack.extend(n.children.iter().copied());
+        if matches!(n.kind, figcraft_doc::NodeKind::Vector { .. }) && width_hit(doc, &super::VectorEdit::new(id), p, zoom).is_some() {
+            return Some(id);
+        }
+    }
+    None
+}
+
 /// Remove every width point of the edited stroke (it is uniform again).
 fn width_clear(s: &mut Session, _p: &Value) -> Result<Value> {
     let ve = editing(s)?;
@@ -291,13 +311,16 @@ fn width_clear(s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![spec!(
-        "vector.edit.widthPoint",
-        "Width point",
-        "{action?: add|set|remove, index?, t? (0-1 along the path), width? (px) | scale? (× stroke weight), side? (left|right), angle? (degrees the cross-section is turned, -89..89, + = clockwise), join? (smooth|straight|ease|step: how the width goes to the next point), cusp? (true = a corner of the width curve)} — add needs t (width defaults to the current one); set moves or resizes point `index`; with `side` only that side of the path changes (looking along it): `width` is then the distance from the centre line to that edge and `scale` that side's scale (× stroke weight, as if both sides were that wide)",
-        true,
-        width_point
-    ), spec!("vector.edit.widthClear", "Clear width points", "{} — remove all width points of the edited stroke (uniform again)", true, width_clear)]
+    vec![
+        spec!(
+            "vector.edit.widthPoint",
+            "Width point",
+            "{action?: add|set|remove, index?, t? (0-1 along the path), width? (px) | scale? (× stroke weight), side? (left|right), angle? (degrees the cross-section is turned, -89..89, + = clockwise), join? (smooth|straight|ease|step: how the width goes to the next point), cusp? (true = a corner of the width curve)} — add needs t (width defaults to the current one); set moves or resizes point `index`; with `side` only that side of the path changes (looking along it): `width` is then the distance from the centre line to that edge and `scale` that side's scale (× stroke weight, as if both sides were that wide)",
+            true,
+            width_point
+        ),
+        spec!("vector.edit.widthClear", "Clear width points", "{} — remove all width points of the edited stroke (uniform again)", true, width_clear),
+    ]
 }
 
 impl Session {
@@ -338,6 +361,32 @@ impl Session {
         self.begin_interaction("Variable width")?;
         self.tool.gesture = Gesture::Vector(super::VGesture::Width(g));
         Ok(())
+    }
+
+    /// The toolbar Variable width tool's press. When it lands on the edited layer's width handles,
+    /// points or path the edit takes it (false). Otherwise the vector under the pointer (selected or
+    /// not) becomes the edited layer and the press is used up (true): the first press only selects, the
+    /// next one edits. A press on nothing is left to the edit (false).
+    pub(crate) fn width_retarget(&mut self, ev: &PointerEvent) -> Result<bool> {
+        let (doc, page, editing_ve) = {
+            let ds = self.ds()?;
+            (ds.doc.clone(), ds.page, ds.vector_edit.clone())
+        };
+        if let Some(ve) = &editing_ve
+            && width_hit(&doc, ve, ev.p(), ev.zoom).is_some()
+        {
+            return Ok(false);
+        }
+        let Some(id) = width_target_at(&doc, page, ev.p(), ev.zoom) else { return Ok(false) };
+        if editing_ve.as_ref().is_some_and(|ve| ve.id == id) {
+            return Ok(false);
+        }
+        if editing_ve.is_some() {
+            super::end(self)?;
+        }
+        super::begin_many(self, &[id])?;
+        super::set_tool(self, super::VTool::Width)?;
+        Ok(true)
     }
 
     /// Drag with the Variable width tool (previewed against the gesture's snapshot).
@@ -416,9 +465,7 @@ impl Session {
             WidthGesture::Slide { moved: true, .. }
             | WidthGesture::Size { moved: true, .. }
             | WidthGesture::Size { added: Some(_), .. }
-            | WidthGesture::Turn { moved: true, .. } => {
-                self.commit_interaction()
-            }
+            | WidthGesture::Turn { moved: true, .. } => self.commit_interaction(),
             _ => self.cancel_interaction(),
         }
     }

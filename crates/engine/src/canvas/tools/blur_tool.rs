@@ -16,8 +16,9 @@
 //! snapping). The whole drag is one undo step. The settings are made by `blurFx.set`; this file only
 //! turns a drag into them ([`drag_settings`], pure and tested).
 //!
-//! Not done: handles that stay on the canvas after the drag (the panel's fields edit the same
-//! settings), and Escape cancelling a drag in progress.
+//! Escape cancels a drag in progress (`Session::escape` cancels the open interaction of a busy
+//! gesture). The handles that stay on the canvas afterwards are drawn and dragged by
+//! `figcraft-ui-egui` (`canvas/blur_fx_handles.rs`).
 
 use figcraft_doc::blur_fx::{BlurFx, BlurKind, MAX_DISTANCE, MAX_PINS, MAX_RADIUS, Pin, RampMode};
 use figcraft_doc::geometry::select_target;
@@ -104,23 +105,27 @@ impl Session {
         self.tool.overlay.lasso.clear();
         if let Some(id) = id {
             self.set_selection(vec![id]);
-            self.tool.gesture = Gesture::BlurDrag { id, start: ev.p(), moved: false };
+            self.tool.gesture = Gesture::BlurDrag { id, start: ev.p(), moved: false, last_apply: None };
         }
         Ok(())
     }
 
     /// The drag: a line from the press to the (snapped) pointer, and the blur following it.
     pub(super) fn blur_drag(&mut self, ev: &PointerEvent) -> Result<()> {
-        let Gesture::BlurDrag { id, start, mut moved } = std::mem::take(&mut self.tool.gesture) else { return Ok(()) };
+        let Gesture::BlurDrag { id, start, mut moved, mut last_apply } = std::mem::take(&mut self.tool.gesture) else { return Ok(()) };
         moved |= (ev.p() - start).hypot() * ev.zoom.max(1e-6) >= SLOP_PX;
         if moved {
             let end = self.blur_snap(id, start, ev.p(), ev);
             self.tool.overlay.lasso = vec![[start.x, start.y], [end.x, end.y]];
-            // A live preview: one interaction, committed on release.
-            let _ = self.begin_interaction("Blur");
-            let _ = self.blur_apply(id, start, end);
+            let step_px = last_apply.map_or(f64::INFINITY, |prev| (end - prev).hypot() * ev.zoom.max(1e-6));
+            if step_px >= 6.0 {
+                // A live preview: one interaction, throttled to >= 6px moves and committed on release.
+                let _ = self.begin_interaction("Blur");
+                let _ = self.blur_apply(id, start, end);
+                last_apply = Some(end);
+            }
         }
-        self.tool.gesture = Gesture::BlurDrag { id, start, moved };
+        self.tool.gesture = Gesture::BlurDrag { id, start, moved, last_apply };
         Ok(())
     }
 

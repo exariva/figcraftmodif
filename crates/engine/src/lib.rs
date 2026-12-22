@@ -50,6 +50,18 @@ pub use boards::board_templates;
 pub use canvas::al_keys;
 pub use canvas::arc_handles;
 pub use canvas::booleans;
+
+pub fn snap_mode_on(mode: &str) -> bool {
+    use canvas::tools::snap_modes::{self, Mode};
+    match mode {
+        "node" => snap_modes::is_on(Mode::Node),
+        "midpoint" => snap_modes::is_on(Mode::Midpoint),
+        "quadrant" => snap_modes::is_on(Mode::Quadrant),
+        "center" | "centre" => snap_modes::is_on(Mode::Centre),
+        "intersection" => snap_modes::is_on(Mode::Intersection),
+        _ => false,
+    }
+}
 pub use canvas::distance;
 pub use canvas::drop;
 pub use canvas::guides;
@@ -432,6 +444,8 @@ mod fill_none_tests;
 #[cfg(test)]
 mod finite_geometry_tests;
 #[cfg(test)]
+mod fit_path_tests;
+#[cfg(test)]
 mod frame_guides_tests;
 #[cfg(test)]
 mod frame_label_tests;
@@ -639,8 +653,6 @@ mod pencil_recognize_tests;
 mod pencil_shift_tests;
 #[cfg(test)]
 mod penpot_export_tests;
-#[cfg(test)]
-mod fit_path_tests;
 #[cfg(test)]
 mod perspective_tests;
 #[cfg(test)]

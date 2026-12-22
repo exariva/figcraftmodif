@@ -214,7 +214,16 @@ impl Session {
                     }
                     return Err(e);
                 }
-                self.tool.gesture = Gesture::Move { start: ev.p(), ids, targets, duplicate: ev.alt, moved: false, deselect, keep, again: sel == new_sel && !ev.shift && !ev.alt };
+                self.tool.gesture = Gesture::Move {
+                    start: ev.p(),
+                    ids,
+                    targets,
+                    duplicate: ev.alt,
+                    moved: false,
+                    deselect,
+                    keep,
+                    again: sel == new_sel && !ev.shift && !ev.alt,
+                };
                 self.tool.overlay.cursor = if ev.alt { Cursor::Copy } else { Cursor::Default };
             }
             None => {
@@ -486,6 +495,14 @@ impl Session {
                 self.tool.gesture = g;
                 return self.trim_drag(ev);
             }
+            Gesture::Knife { .. } => {
+                self.tool.gesture = g;
+                return self.knife_drag(ev);
+            }
+            Gesture::VectorCrop { .. } => {
+                self.tool.gesture = g;
+                return self.crop_drag(ev);
+            }
             Gesture::TrimJoin { .. } => {
                 self.tool.gesture = g;
                 return self.trim_join_drag(ev);
@@ -493,6 +510,10 @@ impl Session {
             Gesture::ExtendDrag { .. } => {
                 self.tool.gesture = g;
                 return self.extend_drag(ev);
+            }
+            Gesture::BlurDrag { .. } => {
+                self.tool.gesture = g;
+                return self.blur_drag(ev);
             }
             Gesture::ShadowDrag { .. } => {
                 self.tool.gesture = g;

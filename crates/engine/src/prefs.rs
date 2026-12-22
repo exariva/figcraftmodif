@@ -183,6 +183,18 @@ pub struct Prefs {
     /// reach no server.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub agent_servers: Vec<String>,
+    /// Vector node/anchor point display size in logical pixels (`4.0..=16.0`, default `7.0`).
+    pub anchor_size: f32,
+    /// Bezier control handle display radius in logical pixels (`2.0..=10.0`, default `3.5`).
+    pub handle_size: f32,
+    /// Selection bounding box stroke width in logical pixels (`0.5..=4.0`, default `1.0`).
+    pub bbox_stroke_width: f32,
+    /// Optional custom hex color (`#RRGGBB`) for vector nodes/anchor points (`None` = theme accent).
+    pub anchor_color: Option<String>,
+    /// Optional custom hex color (`#RRGGBB`) for bezier handles (`None` = theme accent).
+    pub handle_color: Option<String>,
+    /// Optional custom hex color (`#RRGGBB`) for selection bounding boxes (`None` = theme accent).
+    pub bbox_color: Option<String>,
 }
 
 /// The agent settings every Craft app saves (camelCase: `controlPort`, `readRoot`, `writeRoot`,
@@ -254,6 +266,12 @@ impl Default for Prefs {
             shortcuts: BTreeMap::new(),
             agents: AgentSettings::default(),
             agent_servers: Vec::new(),
+            anchor_size: 7.0,
+            handle_size: 3.5,
+            bbox_stroke_width: 1.0,
+            anchor_color: None,
+            handle_color: None,
+            bbox_color: None,
         }
     }
 }

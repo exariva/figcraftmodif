@@ -52,8 +52,8 @@ pub(super) fn show(ui: &mut Ui, t: &Tokens, view: Rect, defs: &[Docker], saved: 
     let room = port.height();
 
     // Where the column is sliding to: kept between frames.
-    let target_id = Id::new("docker_strip_target");
-    let front_id = Id::new("docker_strip_front");
+    let target_id = Id::unique("docker_strip_target");
+    let front_id = Id::unique("docker_strip_front");
     let mut target: f32 = ui.ctx().data(|d| d.get_temp::<f32>(target_id)).unwrap_or(0.0);
     let last_front: String = ui.ctx().data(|d| d.get_temp::<String>(front_id)).unwrap_or_default();
     if last_front != saved.front {
@@ -78,7 +78,7 @@ pub(super) fn show(ui: &mut Ui, t: &Tokens, view: Rect, defs: &[Docker], saved: 
     }
     target = slide::clamp(target, content, room);
     ui.ctx().data_mut(|d| d.insert_temp(target_id, target));
-    let shown = ui.ctx().animate_value_with_time(Id::new("docker_strip_shown"), target, GLIDE);
+    let shown = ui.ctx().animate_value_with_time(Id::unique("docker_strip_shown"), target, GLIDE);
 
     let painter = ui.painter_at(port);
     let can_close = saved.open.len() > 1;
@@ -90,7 +90,7 @@ pub(super) fn show(ui: &mut Ui, t: &Tokens, view: Rect, defs: &[Docker], saved: 
             continue;
         }
         let active = d.id == saved.front;
-        let resp = ui.interact(visible, ui.id().with(("docker_tab", d.id)), Sense::click());
+        let resp = ui.interact(visible, ui.scope_id().with(("docker_tab", d.id)), Sense::click());
         let slot = Rect::from_center_size(pos2(tab.center().x, tab.min.y + PAD_TOP + SLOT / 2.0), vec2(SLOT, SLOT));
         let cross = can_close && resp.hovered();
         let over_cross = cross && resp.hover_pos().is_some_and(|p| slot.expand(3.0).contains(p));
@@ -128,12 +128,16 @@ pub(super) fn show(ui: &mut Ui, t: &Tokens, view: Rect, defs: &[Docker], saved: 
 
 /// An arrow at an end of the sliding column; true when it was clicked (and can still go that way).
 fn arrow(ui: &mut Ui, t: &Tokens, rect: Rect, up: bool, enabled: bool) -> bool {
-    let resp = ui.interact(rect, ui.id().with(("docker_arrow", up)), Sense::click());
+    let resp = ui.interact(rect, ui.scope_id().with(("docker_arrow", up)), Sense::click());
     if enabled && resp.hovered() {
         ui.painter().rect_filled(rect.shrink2(vec2(2.0, 1.0)), CornerRadius::same(3), t.hover);
     }
     let (c, w, h) = (rect.center(), 4.0, 2.5);
-    let points = if up { vec![pos2(c.x - w, c.y + h), pos2(c.x + w, c.y + h), pos2(c.x, c.y - h)] } else { vec![pos2(c.x - w, c.y - h), pos2(c.x + w, c.y - h), pos2(c.x, c.y + h)] };
+    let points = if up {
+        vec![pos2(c.x - w, c.y + h), pos2(c.x + w, c.y + h), pos2(c.x, c.y - h)]
+    } else {
+        vec![pos2(c.x - w, c.y - h), pos2(c.x + w, c.y - h), pos2(c.x, c.y + h)]
+    };
     let color = if enabled { t.icon } else { t.icon_secondary.gamma_multiply(0.4) };
     ui.painter().add(Shape::convex_polygon(points, color, egui::Stroke::NONE));
     enabled && resp.clicked()

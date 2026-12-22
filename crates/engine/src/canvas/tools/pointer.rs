@@ -104,6 +104,11 @@ impl Session {
                 sel.push(h);
             }
         }
+        // When selecting multiple objects at once (marquee), the most-behind object (`sel[0]`)
+        // becomes the key object (`sel.last()`), matching TraceDraw/CorelDRAW alignment.
+        if !additive && base.is_empty() && sel.len() > 1 {
+            sel.rotate_left(1);
+        }
         Ok(sel)
     }
 
@@ -132,7 +137,7 @@ impl Session {
         {
             log::warn!("finishing the polyline on tool switch: {e}");
         }
-        if !matches!(t, ToolId::Move | ToolId::Scale | ToolId::Hand) && self.ds().is_ok_and(|d| d.vector_edit.is_some()) {
+        if !matches!(t, ToolId::Move | ToolId::Scale | ToolId::Hand | ToolId::Width) && self.ds().is_ok_and(|d| d.vector_edit.is_some()) {
             let _ = crate::vectoredit::end(self);
         }
         // The placement crosshair goes with a change of tool, not with the same tool chosen again.
@@ -158,8 +163,12 @@ impl Session {
                 log::warn!("shape builder regions: {e}");
             }
         }
+        if t == ToolId::Width {
+            // The selected layers' width handles show at once, without entering edit mode first.
+            let _ = crate::vectoredit::enter_width_tool(self);
+        }
         if let Ok(ds) = self.ds_mut() {
-            if !matches!(t, ToolId::Text | ToolId::TextOnPath | ToolId::Move) {
+            if !matches!(t, ToolId::Text | ToolId::TextOnPath | ToolId::UniversalText | ToolId::Move) {
                 ds.text_edit = None;
             }
             ds.revision += 1;
@@ -212,7 +221,11 @@ impl Session {
         if edits && self.origin_pointer(ev)? {
             return Ok(());
         }
-        if edits && self.ds().is_ok_and(|d| d.vector_edit.is_some()) && self.vector_pointer(ev)? {
+        // The Variable width tool: a press on another vector makes it the edited layer (it only selects).
+        if tool == ToolId::Width && ev.kind == PointerKind::Down && self.width_retarget(ev)? {
+            return Ok(());
+        }
+        if (edits || tool == ToolId::Width) && self.ds().is_ok_and(|d| d.vector_edit.is_some()) && self.vector_pointer(ev)? {
             return Ok(());
         }
         if tool == ToolId::ShapeBuilder {
@@ -246,13 +259,17 @@ impl Session {
                     Ok(())
                 }
                 ToolId::Text => self.text_down(ev),
+                ToolId::UniversalText => self.universal_text_down(ev),
                 ToolId::TextOnPath => self.text_on_path_down(ev),
                 ToolId::Pen => self.pen_down(ev),
                 ToolId::Bspline => self.bspline_down(ev),
                 ToolId::TrimCrossings => self.trim_down(ev),
+                ToolId::Knife => self.knife_down(ev),
+                ToolId::VectorCrop => self.crop_down(ev),
                 ToolId::TrimJoin => self.trim_join_down(ev),
                 ToolId::ExtendPath => self.extend_down(ev),
                 ToolId::BlockShadow => self.shadow_down(ev),
+                ToolId::Blur => self.blur_down(ev),
                 ToolId::Perspective => self.perspective_down(ev),
                 ToolId::SlideAnchor => self.slide_anchor_down(ev),
                 ToolId::Polyline => self.polyline_down(ev),
@@ -368,7 +385,7 @@ impl Session {
             .is_some_and(|te| doc.world_bounds(te.id).is_some_and(|b| b.inflate(ev.tol() * 4.0, ev.tol() * 4.0).contains(ev.p())));
         let on_text =
             |s: &Self| s.hit(&doc, page, ev.p(), ev.tol() * 2.0).and_then(|l| doc.node(l)).is_some_and(|n| matches!(n.kind, NodeKind::Text(_)));
-        if tool == ToolId::Text && (on_edited || on_text(self)) {
+        if matches!(tool, ToolId::Text | ToolId::UniversalText) && (on_edited || on_text(self)) {
             cursor = Cursor::Text;
         }
         if tool == ToolId::TextOnPath && (on_edited || self.path_at(&doc, page, ev).is_some()) {

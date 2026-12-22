@@ -141,6 +141,12 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
     let x = if app.ui.mirrored { edge.max.x } else { edge.min.x };
     ui.painter().vline(x, edge.y_range(), Stroke::new(1.0, t.border));
     let w = ui.available_width();
+    // In Studio workspace the right side panel is strictly dockers-only (Account, Present & Share
+    // live in the Studio top menu bar instead).
+    if app.ui.workspace.is_studio() {
+        dockers::body(app, ui, false);
+        return;
+    }
     // Top bar: people (you and the others in a live session), present, share.
     let (top, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
     // As wide as its label needs (longer in some languages).
@@ -180,9 +186,9 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
             ui.close();
         }
     });
-    // Style 3 (TraceDraw's dockers) takes everything under the top bar.
-    if styles::is_dockers(ui.ctx()) {
-        dockers::body(app, ui);
+    // In Studio workspace the right side panel is strictly dockers-only; Normal keeps its chosen style.
+    if app.ui.workspace.is_studio() || styles::is_dockers(ui.ctx()) {
+        dockers::body(app, ui, !app.ui.workspace.is_studio());
         return;
     }
     // Tabs row.
@@ -395,6 +401,10 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     paints(app, ui, &shown, &sel, false, None);
     widgets::separator(ui);
     if crate::panels::blur_panel::section(app, ui, &shown, &sel) {
+        widgets::separator(ui);
+    }
+    // The Blur tool's own blur (Blur FX), the same section the Blur docker shows.
+    if crate::panels::blur_fx_panel::section(app, ui, &shown, &sel) {
         widgets::separator(ui);
     }
     effects(app, ui, &shown, &sel);

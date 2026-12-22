@@ -96,7 +96,12 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui, t: &Tokens, bar: Rect, bell_le
         } else if resp.hovered() {
             ui.painter().rect_filled(r, CornerRadius::same(5), t.hover);
         }
-        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(GLYPH, GLYPH)), icon, if i == active { t.accent_text } else { t.icon_secondary });
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(r.center(), vec2(GLYPH, GLYPH)),
+            icon,
+            if i == active { t.accent_text } else { t.icon_secondary },
+        );
         if resp.clicked() {
             picked = Some(i);
         }

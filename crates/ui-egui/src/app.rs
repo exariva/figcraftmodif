@@ -6,7 +6,7 @@ use super::{
     Arc, Done, FigApp, NodeId, OsStr, Path, PathBuf, PendingAck, PendingDialog, Poll, Session, TaskContext, UiState, Value, Waker, a11y, branch_ui,
     canvas, cjk, comments, cursors, dev_compare, dialogs, frame_stats, home, home_recents, i18n, icons, import_report, json, layers, live, menus,
     missing_fonts, motion, online, plugins_ui, present, render_worker, right, selection_spacing, shortcuts, style_picker, tabs, theme, toolbar,
-    ui_scale, updates_ui, variable_ui, versions, widgets, windows,
+    ui_scale, updates_ui, variable_ui, versions, widgets, windows, workspace,
 };
 
 mod clipboard;
@@ -152,7 +152,17 @@ impl FigApp {
         self.ui.dark = dark;
         // New files take the theme's page colour (existing pages keep theirs).
         self.session.set_ui_dark(dark);
-        theme::apply_with(ctx, if dark { theme::Tokens::dark() } else { theme::Tokens::light() }, self.reduce_motion());
+        let ws = self.ui.workspace;
+        let studio = ws.is_studio();
+        let tokens = match (ws, dark) {
+            (workspace::Workspace::Stripe, true) => theme::Tokens::stripe_dark(),
+            (workspace::Workspace::Stripe, false) => theme::Tokens::stripe_light(),
+            (workspace::Workspace::Studio, true) => theme::Tokens::studio_dark(),
+            (workspace::Workspace::Studio, false) => theme::Tokens::studio_light(),
+            (workspace::Workspace::Normal, true) => theme::Tokens::dark(),
+            (workspace::Workspace::Normal, false) => theme::Tokens::light(),
+        };
+        theme::apply_styled(ctx, tokens, self.reduce_motion(), studio, ws.is_stripe(), self.ui.studio.scale());
         if self.worker.is_none() {
             self.worker = Some(render_worker::Worker::new(ctx.clone()));
         }
@@ -268,8 +278,10 @@ impl FigApp {
         self.end_pen_outside_design();
         tabs::relink_presents(self);
         // A window that only presents has no tabs to go to (crate::view_only).
+        // Studio Focus Mode also hides the tab strip for a true distraction-free fullscreen canvas.
         let view_only = self.ui.view_only.is_some();
-        if !view_only {
+        let studio_focus = self.ui.workspace.is_studio() && self.ui.studio.focus_mode && !self.ui.home && self.ui.present.is_none();
+        if !view_only && !studio_focus {
             tabs::tab_bar(self, ui);
         }
         // Control/window work and this pass's physical tab click may have replaced the owner.
@@ -330,7 +342,33 @@ impl FigApp {
         let mobile = self.ui.mobile_panel.filter(|_| narrow);
         self.ui.narrow = narrow;
         // A narrow window shows the right panel when its button asks for it, a board's too.
-        let right_open = (self.right_panel_shown(hidden) && !narrow && !right_minimized) || mobile == Some(MobilePanel::Right);
+        let is_studio = self.ui.workspace.is_studio();
+        let studio_focus = is_studio && self.ui.studio.focus_mode;
+        let studio_right = !is_studio || self.ui.studio.dockers_visible();
+        let right_open = (self.right_panel_shown(hidden) && studio_right && !narrow && !right_minimized) || mobile == Some(MobilePanel::Right);
+        // Studio workspace bars: menu bar, property bar, and bottom status bar.
+        // Normal workspace never runs these, leaving the base layout completely untouched.
+        if is_studio && !hidden && !narrow {
+            if self.ui.studio.menu_bar_visible() {
+                workspace::menu_bar::show(self, ui, &t);
+            } else {
+                self.ui.studio.menu_bar_rect = None;
+            }
+            if self.ui.studio.property_bar_visible() {
+                workspace::property_bar::show(self, ui, &t);
+            } else {
+                self.ui.studio.property_bar_rect = None;
+            }
+            if self.ui.studio.status_bar_visible() {
+                workspace::status_bar::show(self, ui, &t);
+            } else {
+                self.ui.studio.status_bar_rect = None;
+            }
+        } else if is_studio {
+            self.ui.studio.menu_bar_rect = None;
+            self.ui.studio.property_bar_rect = None;
+            self.ui.studio.status_bar_rect = None;
+        }
         // A field left for the canvas commits as the panels draw, before the canvas takes the press.
         canvas::release_fields_for_press(&ctx);
         // A highlighted fill, stroke or effect row goes with the panel it's in, before it draws.
@@ -352,7 +390,8 @@ impl FigApp {
                 .frame(egui::Frame::NONE.fill(t.panel))
                 .show(ui, |ui| motion::timeline::panel(self, ui));
         }
-        let rail_shown = !hidden && !minimized && (!narrow || mobile == Some(MobilePanel::Left));
+        let studio_layers_ok = !is_studio || !studio_focus || self.ui.studio.focus_keep_layers;
+        let rail_shown = !hidden && !minimized && studio_layers_ok && (!narrow || mobile == Some(MobilePanel::Left));
         if rail_shown && self.session.prefs.nav_bar_auto_hide {
             self.nav_bar_peek(&ctx, ui.available_rect_before_wrap(), mirrored);
         } else {
@@ -369,7 +408,7 @@ impl FigApp {
                 });
         }
         // The panels are as wide as asked, less in a window too small for them and the canvas.
-        let left_open = !hidden && !minimized && if narrow { mobile == Some(MobilePanel::Left) } else { !self.ui.left_collapsed };
+        let left_open = !hidden && !minimized && studio_layers_ok && if narrow { mobile == Some(MobilePanel::Left) } else { !self.ui.left_collapsed };
         let (left_w, right_w) = if narrow {
             let w = (ui.available_width() - MOBILE_STRIP).max(0.0);
             (if left_open { w } else { 0.0 }, w)
@@ -434,20 +473,39 @@ impl FigApp {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
             let worker = self.worker.take();
             let mut worker = worker.unwrap_or_else(|| render_worker::Worker::new(ctx.clone()));
-            // The strip the floating bottom toolbar covers, for Zoom to selection (0 when it's hidden),
-            // in the canvas's rect: set first, as the canvas's first sizing may fit a join link's layer.
+            // The strip the floating bottom toolbar covers, for Zoom to selection (0 when it's hidden
+            // or when Studio workspace replaces it with the moveable toolbar and docked status bar).
             let rect = ui.max_rect();
-            let inset = if !hidden && mobile.is_none() { f64::from(rect.max.y - toolbar::pill_rect(rect, 0.0).min.y) } else { 0.0 };
+            let inset = if !hidden && mobile.is_none() && !is_studio { f64::from(rect.max.y - toolbar::pill_rect(rect, 0.0).min.y) } else { 0.0 };
             if let Ok(ds) = self.session.ds_mut() {
                 ds.view.bottom_inset = inset;
             }
             canvas::show(self, ui, &mut worker);
             self.worker = Some(worker);
             if !hidden && mobile.is_none() {
-                ui.scope_builder(egui::UiBuilder::new().id_salt("toolbar"), |ui| {
-                    a11y::container(ui, egui::accesskit::Role::Toolbar, i18n::tr("Tools"));
-                    toolbar::show(self, ui);
-                });
+                if is_studio {
+                    if self.ui.studio.toolbar_visible() {
+                        ui.scope_builder(egui::UiBuilder::new().id_salt("studio_toolbar"), |ui| {
+                            a11y::container(ui, egui::accesskit::Role::Toolbar, i18n::tr("Tools"));
+                            workspace::toolbar::show(self, ui);
+                        });
+                    } else {
+                        self.ui.studio.toolbar_rect = None;
+                    }
+                } else {
+                    ui.scope_builder(egui::UiBuilder::new().id_salt("toolbar"), |ui| {
+                        a11y::container(ui, egui::accesskit::Role::Toolbar, i18n::tr("Tools"));
+                        toolbar::show(self, ui);
+                    });
+                }
+            } else if is_studio {
+                self.ui.studio.toolbar_rect = None;
+            }
+            if is_studio {
+                workspace::draw_customize_popup(self, &ctx, &t);
+            }
+            if studio_focus {
+                workspace::menu_bar::focus_exit_pill(self, &ctx, &t);
             }
         });
         if narrow {

@@ -274,6 +274,7 @@ pub static MENU: &[MenuItem] = &[
     m!("View", "B-Spline", "tool.bspline"),
     m!("View", "Polyline", "tool.polyline"),
     m!("View", "Slide anchor along path", "tool.slideAnchor"),
+    m!("View", "Variable width", "tool.width"),
     m!("View", "Smear", "tool.smear"),
     m!("View", "Smudge", "tool.smudge"),
     m!("View", "Smooth", "tool.smooth"),
@@ -338,6 +339,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Tools", "Trim and join", "tool.trimJoin"),
     m!("Tools", "Extend path", "tool.extendPath"),
     m!("Tools", "Extend mode", "tool.extendMode"),
+    m!("Tools", "Blur", "tool.blur"),
     m!("Tools", "Actions", "app.actions"),
 ];
 

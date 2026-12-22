@@ -62,11 +62,11 @@ pub fn apply(p: &mut Pixmap, b: &BlurFx, size: (f64, f64), xf: Affine, scale: f6
         BlurKind::Spin => streak::spin(p, frame.center, amount as f32),
         BlurKind::Zoom => streak::zoom(p, frame.center, amount as f32),
         BlurKind::Smart => edge::smart(p, amount as f32, scale as f32),
-        BlurKind::Directional => edge::directional(p, amount as f32),
+        BlurKind::Directional => edge::directional(p, amount as f32, scale as f32),
         BlurKind::LowPass => soft::low_pass(p, sigma, amount),
         BlurKind::Soften => soft::soften(p, scale, amount),
-        BlurKind::Smooth => soft::smooth(p, amount),
-        BlurKind::Jagged => edge::jagged(p, b.width as usize, b.height as usize),
+        BlurKind::Smooth => soft::smooth(p, amount, scale),
+        BlurKind::Jagged => edge::jagged(p, (b.width * scale).round().clamp(1.0, 40.0) as usize, (b.height * scale).round().clamp(1.0, 40.0) as usize),
     }
 }
 

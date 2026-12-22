@@ -57,6 +57,7 @@ impl Session {
         } else {
             None
         };
+        let stroke_weight = self.tool.pencil_ink.weight.max(1.0);
         self.preview(|doc, sel| {
             let (mut a, b) = (start, p);
             if pixel {
@@ -68,11 +69,22 @@ impl Session {
                 ToolId::Section => (NodeKind::Section { contents_hidden: false }, "Section"),
                 ToolId::Slice => (NodeKind::Slice, "Slice"),
                 ToolId::Rectangle => (NodeKind::Rectangle, "Rectangle"),
+                ToolId::RoundedRect => (NodeKind::Rectangle, "Rounded Rectangle"),
+                ToolId::Diamond => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Diamond"),
+                ToolId::Cross => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Cross"),
+                ToolId::BlockArrow => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Block Arrow"),
+                ToolId::Heart => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Heart"),
+                ToolId::Shield => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Shield"),
                 ToolId::Ellipse => (NodeKind::Ellipse { start: 0.0, sweep: std::f64::consts::TAU, inner: 0.0 }, "Ellipse"),
                 ToolId::Polygon => (NodeKind::Polygon { count: 3 }, "Polygon"),
                 ToolId::Star => (NodeKind::Star { count: 5, inner_ratio: 0.38 }, "Star"),
                 ToolId::Line => (NodeKind::Line, "Line"),
                 ToolId::Arrow => (NodeKind::Line, "Arrow"),
+                ToolId::RectGrid => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Rectangular Grid"),
+                ToolId::PolarGrid => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Polar Grid"),
+                ToolId::Arc => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Arc"),
+                ToolId::SpeechBalloon => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Speech Balloon"),
+                ToolId::Callout => (NodeKind::Vector { network: figcraft_doc::VectorNetwork::default().into() }, "Callout"),
                 _ => return Ok(()),
             };
             let name = match tool {
@@ -105,6 +117,64 @@ impl Session {
                 n.width = r.width();
                 n.height = r.height();
                 n.transform = pw.inverse() * Affine::translate((r.x0, r.y0));
+                if tool == ToolId::RoundedRect {
+                    let rad = (r.width().min(r.height()) * 0.18).min(16.0);
+                    n.corners.radii = [rad; 4];
+                }
+                if matches!(
+                    tool,
+                    ToolId::RectGrid
+                        | ToolId::PolarGrid
+                        | ToolId::Arc
+                        | ToolId::SpeechBalloon
+                        | ToolId::Callout
+                        | ToolId::Diamond
+                        | ToolId::Cross
+                        | ToolId::BlockArrow
+                        | ToolId::Heart
+                        | ToolId::Shield
+                ) {
+                    let path = match tool {
+                        ToolId::RectGrid => super::grid_shapes::rect_grid_path(
+                            r.width(),
+                            r.height(),
+                            super::grid_shapes::DEFAULT_GRID_COLS,
+                            super::grid_shapes::DEFAULT_GRID_ROWS,
+                        ),
+                        ToolId::PolarGrid => super::grid_shapes::polar_grid_path(
+                            r.width(),
+                            r.height(),
+                            super::grid_shapes::DEFAULT_POLAR_RINGS,
+                            super::grid_shapes::DEFAULT_POLAR_SPOKES,
+                        ),
+                        ToolId::SpeechBalloon => super::grid_shapes::speech_balloon_path(r.width(), r.height()),
+                        ToolId::Callout => super::grid_shapes::callout_path(r.width(), r.height()),
+                        ToolId::Diamond => super::grid_shapes::diamond_path(r.width(), r.height()),
+                        ToolId::Cross => super::grid_shapes::cross_path(r.width(), r.height()),
+                        ToolId::BlockArrow => super::grid_shapes::block_arrow_path(r.width(), r.height()),
+                        ToolId::Heart => super::grid_shapes::heart_path(r.width(), r.height()),
+                        ToolId::Shield => super::grid_shapes::shield_path(r.width(), r.height()),
+                        _ => super::grid_shapes::arc_path(r.width(), r.height()),
+                    };
+                    let mut net = figcraft_doc::VectorNetwork::from_path(&path);
+                    let filled_shape = matches!(
+                        tool,
+                        ToolId::SpeechBalloon | ToolId::Diamond | ToolId::Cross | ToolId::BlockArrow | ToolId::Heart | ToolId::Shield
+                    );
+                    if !filled_shape {
+                        net.regions.clear();
+                    }
+                    n.kind = NodeKind::Vector { network: net.into() };
+                    if !filled_shape {
+                        n.fills.clear();
+                    }
+                    let line_color = super::handles::pencil_color(doc, parent);
+                    n.strokes = vec![figcraft_color::Paint::solid(line_color)];
+                    n.stroke.align = figcraft_doc::StrokeAlign::Center;
+                    n.stroke.weight = stroke_weight;
+                    n.stroke.cap_start = StrokeCap::Round;
+                    n.stroke.cap_end = StrokeCap::Round;
+                }
             }
             doc.insert(n, parent, None)?;
             if board {
@@ -260,8 +330,11 @@ impl Session {
             Gesture::PointTool => self.point_tool_up(ev)?,
             Gesture::BsplineDrag { .. } => self.tool.gesture = Gesture::None,
             Gesture::Trim { start, freehand, line, moved } => self.trim_up(start, freehand, line, moved, ev)?,
+            Gesture::Knife { start, moved } => self.knife_up(start, moved, ev)?,
+            Gesture::VectorCrop { start, moved } => self.crop_up(start, moved, ev)?,
             Gesture::TrimJoin { start, kind, line, moved, no_join } => self.trim_join_up(start, kind, line, moved, no_join, ev)?,
             Gesture::ExtendDrag { layer, vertex, chain } => self.extend_up(layer, vertex, chain, ev)?,
+            Gesture::BlurDrag { id, start, moved, .. } => self.blur_up(id, start, moved, ev)?,
             Gesture::ShadowDrag { id, start, moved } => self.shadow_up(id, start, moved, ev)?,
             Gesture::PerspectiveDrag { .. } => self.perspective_up()?,
             Gesture::SlideAnchor(grab) => self.slide_anchor_up(&grab)?,

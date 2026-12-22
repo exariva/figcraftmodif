@@ -15,7 +15,7 @@ use crate::widgets::{self, FieldEdit, Lead};
 
 /// A number field in a column `width` wide: the new value when it was edited.
 fn number(ui: &mut Ui, id: &str, value: f64, suffix: &str, width: f32, step: f64) -> Option<f64> {
-    match widgets::number_field(ui, Id::new(("contour", id)), Lead::None, Some(value), suffix, width, step) {
+    match widgets::number_field(ui, Id::unique(("contour", id)), Lead::None, Some(value), suffix, width, step) {
         Some(FieldEdit::Set(v) | FieldEdit::Scrub(v, _)) => Some(v),
         _ => None,
     }
@@ -55,7 +55,7 @@ pub(crate) fn controls(ui: &mut Ui, o: &mut ContourOptions) -> bool {
         widgets::paint_swatch(ui.painter(), rect, &figcraft_color::Paint::solid(color));
         ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
         let w = (ui.available_width() - 8.0).max(60.0);
-        widgets::text_input(ui, Id::new(("contour", "fill_to")), &mut o.fill_to, w, "#FFFFFF");
+        widgets::text_input(ui, Id::unique(("contour", "fill_to")), &mut o.fill_to, w, "#FFFFFF");
     });
     widgets::sublabels(ui, tr("Color blend"), None);
     row(ui, 32.0, |ui| {

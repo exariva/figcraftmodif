@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use figcraft_color::{BlendMode, Paint, PaintKind};
-use figcraft_doc::{Document, EffectKind, MaskTarget, Node, NodeId, NodeKind, StrokeAlign, StrokeJoin};
+use figcraft_doc::{Document, EffectKind, MaskPart, MaskTarget, Node, NodeId, NodeKind, StrokeAlign, StrokeJoin};
 use figcraft_geom::{Affine, BezPath, Rect, Shape};
 use figcraft_pathops::PathOpsError;
 use tiny_skia::{FillRule, FilterQuality, IntRect, Mask, MaskType, Pixmap, PixmapPaint, Transform};
@@ -807,6 +807,7 @@ fn to_page(ctx: &Ctx, xf: Affine) -> Affine {
 /// which the layer's path makes.
 fn shadows_only(n: &Node) -> bool {
     n.opacity >= 0.999
+        && n.transparency.is_empty()
         && matches!(n.blend, BlendMode::Normal | BlendMode::PassThrough)
         && !n.isolates_children()
         && n.blur_fx_live().is_none()
@@ -1047,7 +1048,7 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         let content_under = over_back.as_ref().unwrap_or(&under);
         let sub = Ctx { under: Some(content_under), casting: ctx.casting || through, ..*ctx };
         let inner_cb = has_inner.then_some(&inner as &dyn Fn(&mut Pixmap));
-        if n.splits_mask() {
+        if n.splits_layer() {
             draw_split(&sub, &mut layer, n, lxf, depth, inner_cb);
         } else {
             draw_content(&sub, &mut layer, n, lxf, depth, inner_cb);
@@ -1086,7 +1087,10 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
             .filter_map(|e| match &e.kind {
                 EffectKind::DropShadow(s) => {
                     shadow::outline_drop_shadow(outlines, cover.as_deref().unwrap_or(outlines), s, xf, ctx.scale, (pw, ph), op)
-                        .map(|sh| (sh, s.blend))
+                        .map(|(mut px, at)| {
+                            fade_shadow(ctx, &mut px, at, n, xf);
+                            ((px, at), s.blend)
+                        })
                 }
                 _ => None,
             })
@@ -1119,7 +1123,7 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         // with the layer effects it will get (a copy only when it gets some).
         let layer_fx =
             n.effects.iter().any(|e| e.visible && matches!(e.kind, EffectKind::LayerBlur(_) | EffectKind::Noise(_) | EffectKind::Texture(_)))
-            || n.blur_fx_live().is_some();
+                || n.blur_fx_live().is_some();
         let content = (casts && layer_fx).then(|| {
             let mut c = layer.clone();
             layer_effects(ctx, &mut c, n, id, lxf);
@@ -1130,8 +1134,9 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         let mut group = held.as_ref().and_then(|_| Pixmap::new(lw, lh));
         for e in n.effects.iter().filter(|e| e.visible) {
             if let EffectKind::DropShadow(s) = &e.kind
-                && let Some(sh) = shadow::drop_shadow(&caster, s)
+                && let Some(mut sh) = shadow::drop_shadow(&caster, s)
             {
+                fade_layer(ctx, &mut sh, n, lxf, |t| t.fades(MaskPart::Effects));
                 match group.as_mut() {
                     Some(g) => composite(g, (0, 0), &sh, 1.0, s.blend),
                     None => composite(pix, (lx, ly), &sh, op, s.blend),
@@ -1150,7 +1155,7 @@ fn draw_layer(ctx: &Ctx, pix: &mut Pixmap, n: &Node, parent_xf: Affine, depth: u
         }
         layer_effects(ctx, &mut layer, n, id, lxf);
     }
-    fade_layer(ctx, &mut layer, n, lxf, MaskTarget::All);
+    fade_layer(ctx, &mut layer, n, lxf, MaskTarget::is_all);
     if through {
         // A pass-through layer whose only effects are shadows isn't a group: once its shadows lie
         // under it, what it paints blends by its own modes with the backdrop, as without them
@@ -1468,13 +1473,13 @@ fn take_part() -> Part {
     PART.with(|p| p.replace(WHOLE))
 }
 
-/// Fade `layer` by the transparency gradients of `n` that fade `target` (its pixels are the layer's own, drawn
-/// at `lxf`). The mask covers the whole pixmap, so what is drawn past the layer's box (a stroke, an effect)
-/// fades too; the gradient's end stops carry on past the box.
-fn fade_layer(ctx: &Ctx, layer: &mut Pixmap, n: &Node, lxf: Affine, target: MaskTarget) {
+/// Fade `layer` by the transparency gradients of `n` whose target `pick` takes (its pixels are the layer's own,
+/// drawn at `lxf`). The mask covers the whole pixmap, so what is drawn past the layer's box (a stroke, an
+/// effect) fades too; the gradient's end stops carry on past the box.
+fn fade_layer(ctx: &Ctx, layer: &mut Pixmap, n: &Node, lxf: Affine, pick: impl Fn(MaskTarget) -> bool) {
     let (lw, lh) = (layer.width(), layer.height());
     for (i, tg) in n.transparency.iter().enumerate() {
-        if n.mask_target(i) != target {
+        if !pick(n.mask_target(i)) {
             continue;
         }
         let p = figcraft_color::Paint::gradient(tg.clone());
@@ -1489,12 +1494,22 @@ fn fade_layer(ctx: &Ctx, layer: &mut Pixmap, n: &Node, lxf: Affine, target: Mask
     }
 }
 
+/// Fade the drop shadow `px`, placed at `at` (device pixels), by the transparency gradients of `n` that fade
+/// effects: the same fade the layer gets, so a shadow does not stay solid behind a faded object.
+fn fade_shadow(ctx: &Ctx, px: &mut Pixmap, at: (i32, i32), n: &Node, xf: Affine) {
+    if n.transparency.is_empty() {
+        return;
+    }
+    let sxf = Affine::translate((-f64::from(at.0), -f64::from(at.1))) * xf;
+    fade_layer(ctx, px, n, sxf, |t| t.fades(MaskPart::Effects));
+}
+
 /// A layer with a transparency that fades only its fill or only its stroke: the fill, the rest (children, inner
 /// shadows) and the stroke are drawn apart so that the mask fades just the one, then put together in the
 /// order they are drawn in (fill, rest, stroke; a stroke that sat under the children now sits over them).
 fn draw_split(ctx: &Ctx, layer: &mut Pixmap, n: &Node, xf: Affine, depth: usize, over_fills: OverFills) {
-    let has = |t: MaskTarget| (0..n.transparency.len()).any(|i| n.mask_target(i) == t);
-    let (fill_masked, stroke_masked) = (has(MaskTarget::Fill), has(MaskTarget::Stroke));
+    let has = |part: MaskPart| (0..n.transparency.len()).any(|i| n.mask_target(i).is_part(part));
+    let (fill_masked, stroke_masked) = (has(MaskPart::Fill), has(MaskPart::Stroke));
     let (lw, lh) = (layer.width(), layer.height());
     let (mut fill_px, mut stroke_px) = (fill_masked.then(|| Pixmap::new(lw, lh)).flatten(), stroke_masked.then(|| Pixmap::new(lw, lh)).flatten());
     // A pixmap that cannot be made (no memory) leaves its part drawn whole, unfaded.
@@ -1502,7 +1517,7 @@ fn draw_split(ctx: &Ctx, layer: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
     if let Some(px) = fill_px.as_mut() {
         PART.with(|p| p.set(Part { fill: true, stroke: false, rest: false }));
         draw_content(ctx, px, n, xf, depth, None);
-        fade_layer(ctx, px, n, xf, MaskTarget::Fill);
+        fade_layer(ctx, px, n, xf, |t| t.is_part(MaskPart::Fill));
         layer.draw_pixmap(0, 0, px.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }
     PART.with(|p| p.set(Part { fill: !fill_masked, stroke: !stroke_masked, rest: true }));
@@ -1510,7 +1525,7 @@ fn draw_split(ctx: &Ctx, layer: &mut Pixmap, n: &Node, xf: Affine, depth: usize,
     if let Some(px) = stroke_px.as_mut() {
         PART.with(|p| p.set(Part { fill: false, stroke: true, rest: false }));
         draw_content(ctx, px, n, xf, depth, None);
-        fade_layer(ctx, px, n, xf, MaskTarget::Stroke);
+        fade_layer(ctx, px, n, xf, |t| t.is_part(MaskPart::Stroke));
         layer.draw_pixmap(0, 0, px.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }
 }

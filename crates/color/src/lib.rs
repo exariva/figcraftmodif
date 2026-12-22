@@ -9,20 +9,20 @@
 use serde::{Deserialize, Serialize};
 
 mod blend;
+pub mod extract;
+pub mod fixcontrast;
 mod hsx;
 mod icc;
+pub mod import;
 mod lch;
 mod named;
 pub mod palette;
 pub mod palette_io;
-pub mod spaces;
-pub mod studio;
-pub mod fixcontrast;
-pub mod extract;
-pub mod import;
-pub mod swatch_files;
 pub mod presets;
 mod profile;
+pub mod spaces;
+pub mod studio;
+pub mod swatch_files;
 pub use blend::BlendMode;
 pub use hsx::*;
 pub use lch::{Lch, Oklch, oklab_cones, srgb_from_oklab_cones};

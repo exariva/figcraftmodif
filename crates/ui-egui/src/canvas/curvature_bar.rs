@@ -83,7 +83,8 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
                         ];
                         for (name, value, tip) in controls {
                             ui.label(egui::RichText::new(name).small());
-                            let r = ui.add(egui::Slider::new(&mut *value, 0.0..=1.0).show_value(false)).on_hover_text(format!("{tip} ({:.2})", *value));
+                            let r =
+                                ui.add(egui::Slider::new(&mut *value, 0.0..=1.0).show_value(false)).on_hover_text(format!("{tip} ({:.2})", *value));
                             changed |= r.changed();
                         }
                         if ui.small_button("Smoothest").clicked() {

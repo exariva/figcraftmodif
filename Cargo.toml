@@ -10,7 +10,6 @@ version = "0.20.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
-repository = "https://github.com/storytold/figcraft"
 
 [workspace.dependencies]
 craft-xml = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "d45308b704a4c60e3538c38294b911ba6fa514f0" }
@@ -30,7 +29,6 @@ figcraft-svg = { path = "crates/svg" }
 figcraft-pdf = { path = "crates/pdf" }
 figcraft-vectordrawable = { path = "crates/vectordrawable" }
 figcraft-format = { path = "crates/format" }
-figcraft-tools = { path = "crates/tools" }
 figcraft-collab = { path = "crates/collab" }
 figcraft-engine = { path = "crates/engine" }
 figcraft-ui-egui = { path = "crates/ui-egui" }
@@ -256,11 +254,7 @@ egui-winit = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54
 egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
 egui_glow = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
 egui_extras = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
-egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "6121fec2a54fbbb50246b27a59cfcb818e6921f9" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
 
 # craft-libs' vendored krilla 0.8.2: decoded PNGs are capped at 1 GiB and reserved fallibly, and a

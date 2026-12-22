@@ -35,7 +35,10 @@ fn a_new_mask_fades_the_whole_layer_and_the_file_is_as_it_was() {
     drag_mask(&mut s);
     assert_eq!(masks(&s, id), (1, MaskTarget::All));
     let saved = serde_json::to_value(s.doc().unwrap().node(id).unwrap()).unwrap();
-    assert!(saved.get("transparencyTargets").or_else(|| saved.get("transparency_targets")).is_none(), "nothing extra is written for a mask that fades everything");
+    assert!(
+        saved.get("transparencyTargets").or_else(|| saved.get("transparency_targets")).is_none(),
+        "nothing extra is written for a mask that fades everything"
+    );
 }
 
 #[test]
@@ -86,4 +89,43 @@ fn targets_stay_with_their_masks_when_one_is_removed() {
     n.remove_mask(0);
     assert!(!n.splits_mask(), "what is left fades the whole layer");
     assert!(n.transparency_targets.is_empty(), "and nothing is kept for it");
+}
+
+#[test]
+fn a_target_is_a_set_of_parts_and_every_part_is_the_whole_layer() {
+    use figcraft_doc::MaskPart;
+    let fe = MaskTarget::parse("fill+effects").unwrap();
+    assert!(fe.is_part(MaskPart::Fill) && fe.is_part(MaskPart::Effects) && !fe.is_part(MaskPart::Stroke));
+    assert_eq!(fe.id(), "fill+effects");
+    assert_eq!(MaskTarget::parse("Stroke, Fill").unwrap().id(), "fill+stroke");
+    assert_eq!(MaskTarget::parse("fill+stroke+effects"), Some(MaskTarget::All));
+    assert_eq!(MaskTarget::parse("shadows"), Some(MaskTarget::Effects));
+    assert!(MaskTarget::parse("edges").is_none() && MaskTarget::parse("").is_none() && MaskTarget::parse("fill+edges").is_none());
+    // The chips toggle parts: from the whole layer to just that part, none left is the whole layer again.
+    assert_eq!(MaskTarget::All.toggled(MaskPart::Fill), MaskTarget::Fill);
+    assert_eq!(MaskTarget::Fill.toggled(MaskPart::Fill), MaskTarget::All);
+    assert_eq!(fe.toggled(MaskPart::Stroke), MaskTarget::All);
+    assert!(MaskTarget::All.fades(MaskPart::Effects) && !MaskTarget::Fill.fades(MaskPart::Effects));
+}
+
+#[test]
+fn a_mix_is_saved_as_text_and_read_back() {
+    let fe = MaskTarget::parse("fill+effects").unwrap();
+    assert_eq!(serde_json::to_string(&fe).unwrap(), "\"fill+effects\"");
+    assert_eq!(serde_json::from_str::<MaskTarget>("\"effects+fill\"").unwrap(), fe);
+    assert_eq!(serde_json::from_str::<MaskTarget>("\"all\"").unwrap(), MaskTarget::All);
+    assert!(serde_json::from_str::<MaskTarget>("\"edges\"").is_err());
+}
+
+#[test]
+fn the_command_takes_a_mix_and_a_mask_for_effects_alone_does_not_split_the_layer() {
+    let (mut s, id) = square();
+    drag_mask(&mut s);
+    let r = s.execute("tool.transparencyTarget", &json!({"target": "fill+effects"})).unwrap();
+    assert_eq!(r["target"], "fill+effects");
+    let n = s.doc().unwrap().node(id).unwrap();
+    assert!(n.splits_mask() && n.splits_layer(), "the fill is drawn apart");
+    s.execute("tool.transparencyTarget", &json!({"target": "effects"})).unwrap();
+    let n = s.doc().unwrap().node(id).unwrap();
+    assert!(n.splits_mask() && !n.splits_layer(), "shadows alone need no parts");
 }

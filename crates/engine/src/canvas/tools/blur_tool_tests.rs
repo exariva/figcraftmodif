@@ -5,8 +5,8 @@ use figcraft_geom::Point;
 use serde_json::json;
 
 use super::drag_settings;
-use crate::cmd::blur_fx::merged;
 use crate::Session;
+use crate::cmd::blur_fx::merged;
 use crate::params::id_of;
 
 const SIZE: (f64, f64) = (200.0, 100.0);
@@ -91,6 +91,26 @@ fn types_with_no_point_to_place_ignore_the_drag() {
         let cur = BlurFx { kind, ..BlurFx::default() };
         assert_eq!(drag_settings(&cur, Point::new(0.0, 0.0), Point::new(9.0, 9.0), SIZE), json!({}), "{kind:?}");
     }
+}
+
+#[test]
+fn escape_takes_a_drag_back_and_a_release_keeps_it() {
+    use super::super::{PointerKind, ToolId};
+    let at = |k, x: f64, y: f64| super::PointerEvent::at(k, x, y, 1.0);
+    let mut s = Session::new();
+    let r = id_of(&s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 200, "height": 100})).unwrap()["id"]).unwrap();
+    s.set_tool(ToolId::Blur);
+    s.pointer(&at(PointerKind::Down, 100.0, 20.0)).unwrap();
+    s.pointer(&at(PointerKind::Move, 100.0, 60.0)).unwrap();
+    assert!(s.doc().unwrap().node(r).unwrap().blur_fx().is_some(), "the blur shows while dragging");
+    s.escape().unwrap();
+    assert!(!s.tool.busy());
+    assert!(s.doc().unwrap().node(r).unwrap().blur_fx().is_none(), "Escape took it back");
+    // The same drag released stays, as one undo step.
+    s.pointer(&at(PointerKind::Down, 100.0, 20.0)).unwrap();
+    s.pointer(&at(PointerKind::Move, 100.0, 60.0)).unwrap();
+    s.pointer(&at(PointerKind::Up, 100.0, 60.0)).unwrap();
+    assert!(s.doc().unwrap().node(r).unwrap().blur_fx().is_some());
 }
 
 #[test]

@@ -96,7 +96,7 @@ fn registry() -> Vec<Def> {
         Def { id: "fill", label: tr("Fill"), icon: Icon::Fill, applies: always, draw: draw_fill },
         Def { id: "stroke", label: tr("Stroke"), icon: Icon::StrokeIcon, applies: always, draw: draw_stroke },
         Def { id: "effects", label: tr("Effects"), icon: Icon::Effects, applies: always, draw: draw_effects },
-        Def { id: "blur", label: tr("Blur"), icon: Icon::Effects, applies: always, draw: draw_blur },
+        Def { id: "blur", label: tr("Blur"), icon: Icon::Blur, applies: always, draw: draw_blur },
         Def { id: "text", label: tr("Typography"), icon: Icon::Text, applies: has_text, draw: draw_text },
         Def { id: "export", label: tr("Export"), icon: Icon::Export, applies: always, draw: draw_export },
     ]

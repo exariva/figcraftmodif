@@ -53,7 +53,20 @@ impl super::ToolId {
     /// Whether this is one of the brush tools that push the outline of the selected vector layers (Smear,
     /// Smudge, Smooth, Twirl, Attract / Repel, Roughen): they share the stroke, the nib and the bar.
     pub fn is_brush(self) -> bool {
-        matches!(self, ToolId::Smear | ToolId::Smudge | ToolId::Smooth | ToolId::Twirl | ToolId::Attract | ToolId::Roughen)
+        matches!(
+            self,
+            ToolId::Smear
+                | ToolId::Smudge
+                | ToolId::Smooth
+                | ToolId::Twirl
+                | ToolId::Attract
+                | ToolId::Roughen
+                | ToolId::Pucker
+                | ToolId::Bloat
+                | ToolId::Scallop
+                | ToolId::Crystallize
+                | ToolId::Wrinkle
+        )
     }
 }
 
@@ -210,6 +223,11 @@ impl Session {
             ToolId::Twirl => "Twirl",
             ToolId::Attract => "Attract",
             ToolId::Roughen => "Roughen",
+            ToolId::Pucker => "Pucker",
+            ToolId::Bloat => "Bloat",
+            ToolId::Scallop => "Scallop",
+            ToolId::Crystallize => "Crystallize",
+            ToolId::Wrinkle => "Wrinkle",
             _ => "Smear",
         };
         self.begin_interaction(label)?;
@@ -229,7 +247,7 @@ impl Session {
         let settings = self.tool.brush_settings;
         // Roughen puts its teeth in once per spacing along the way, not at every move over the same stretch,
         // which piled up nodes in a tangle.
-        if self.tool.tool == ToolId::Roughen && delta.hypot() < settings.spacing * 0.5 {
+        if matches!(self.tool.tool, ToolId::Roughen | ToolId::Crystallize | ToolId::Wrinkle) && delta.hypot() < settings.spacing * 0.5 {
             self.tool.brush = Some(stroke);
             return Ok(());
         }
@@ -250,7 +268,7 @@ impl Session {
         let turn = if ev.alt || ev.shift { -1.0 } else { 1.0 };
         let step = delta.hypot();
         let tool = self.tool.tool;
-        if tool == ToolId::Roughen {
+        if matches!(tool, ToolId::Roughen | ToolId::Crystallize | ToolId::Wrinkle) {
             stroke.centers.push(to);
         }
         for layer in &mut stroke.layers {
@@ -263,6 +281,22 @@ impl Session {
                     settings.spacing,
                     settings.edge,
                 )),
+                ToolId::Crystallize => tidy_rough(figcraft_geom::rough_brush::roughen_pieces(
+                    &layer.base,
+                    &stroke.centers,
+                    radius,
+                    settings.amount * 1.8,
+                    (settings.spacing * 1.4).max(4.0),
+                    RoughEdge::Thorns,
+                )),
+                ToolId::Wrinkle => tidy_rough(figcraft_geom::rough_brush::roughen_pieces(
+                    &layer.base,
+                    &stroke.centers,
+                    radius,
+                    settings.amount * 0.6,
+                    (settings.spacing * 0.55).max(1.5),
+                    RoughEdge::Crumple,
+                )),
                 ToolId::Smear => figcraft_geom::brush::smear(&layer.world, to, delta * settings.strength, radius),
                 ToolId::Smudge if back => figcraft_geom::brush::smudge_back(&layer.world, last, to, radius, settings.strength),
                 ToolId::Smudge => figcraft_geom::brush::smudge(&layer.world, last, to, radius, settings.strength),
@@ -274,6 +308,19 @@ impl Session {
                 ToolId::Attract => {
                     let dose = (settings.strength * TURN_PER_NIB * step / radius).min(1.0);
                     figcraft_geom::brush::attract(&layer.world, to, radius, turn * dose)
+                }
+                ToolId::Pucker => {
+                    let dose = (settings.strength * TURN_PER_NIB * step / radius).min(1.0);
+                    figcraft_geom::brush::attract(&layer.world, to, radius, turn * dose)
+                }
+                ToolId::Bloat => {
+                    let dose = (settings.strength * TURN_PER_NIB * step / radius).min(1.0);
+                    figcraft_geom::brush::attract(&layer.world, to, radius, -turn * dose)
+                }
+                ToolId::Scallop => {
+                    // Alternating inward/outward radial ripples around the nib center.
+                    let dose = (settings.strength * TURN_PER_NIB * step / radius).min(0.65);
+                    figcraft_geom::brush::attract(&layer.world, to, radius, (step * 0.25).sin() * turn * dose)
                 }
                 _ => continue,
             };

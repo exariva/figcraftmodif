@@ -39,13 +39,13 @@ fn glyph_rect(r: Rect) -> Rect {
     Rect::from_center_size(r.center(), vec2(GLYPH, GLYPH))
 }
 
-struct Group {
-    key: &'static str,
+pub(crate) struct Group {
+    pub(crate) key: &'static str,
     /// The flyout button's name for screen readers.
-    name: &'static str,
-    tools: &'static [(ToolId, Icon)],
+    pub(crate) name: &'static str,
+    pub(crate) tools: &'static [(ToolId, Icon)],
     /// What a one-tool group's flyout offers instead of tools (boards: colours, shapes, stamps).
-    options: Options,
+    pub(crate) options: Options,
 }
 
 /// The choices a board tool's flyout shows.
@@ -61,7 +61,7 @@ impl Group {
     const fn tools(key: &'static str, name: &'static str, tools: &'static [(ToolId, Icon)]) -> Group {
         Group { key, name, tools, options: Options::None }
     }
-    fn has_flyout(&self) -> bool {
+    pub(crate) fn has_flyout(&self) -> bool {
         self.tools.len() > 1 || self.options != Options::None
     }
 }
@@ -75,6 +75,8 @@ const SHAPE: Group = Group::tools(
     tr_noop("Shape tools"),
     &[
         (ToolId::Rectangle, Icon::Rectangle),
+        (ToolId::RoundedRect, Icon::CornerRadius),
+        (ToolId::Diamond, Icon::Diamond),
         (ToolId::Line, Icon::Line),
         (ToolId::Arrow, Icon::Arrow),
         (ToolId::Ellipse, Icon::Ellipse),
@@ -84,9 +86,22 @@ const SHAPE: Group = Group::tools(
         (ToolId::ThreePointEllipse, Icon::ThreePointEllipse),
         (ToolId::Circle, Icon::Circle),
         (ToolId::Spiral, Icon::Spiral),
+        (ToolId::RectGrid, Icon::RectGrid),
+        (ToolId::PolarGrid, Icon::PolarGrid),
+        (ToolId::Arc, Icon::Arc),
+        (ToolId::SpeechBalloon, Icon::SpeechBalloon),
+        (ToolId::Callout, Icon::Callout),
+        (ToolId::Cross, Icon::Cross),
+        (ToolId::BlockArrow, Icon::BlockArrow),
+        (ToolId::Heart, Icon::Heart),
+        (ToolId::Shield, Icon::Shield),
     ],
 );
-const TEXT: Group = Group::tools("text", tr_noop("Text"), &[(ToolId::Text, Icon::Text), (ToolId::TextOnPath, Icon::TextOnPath)]);
+const TEXT: Group = Group::tools(
+    "text",
+    tr_noop("Text"),
+    &[(ToolId::Text, Icon::Text), (ToolId::TextOnPath, Icon::TextOnPath), (ToolId::UniversalText, Icon::TextBox)],
+);
 const COMMENT: Group = Group::tools("comment", tr_noop("Comment"), &[(ToolId::Comment, Icon::Comment)]);
 const GRADIENT: Group = Group::tools("gradient", tr_noop("Gradient"), &[(ToolId::Gradient, Icon::Gradient)]);
 const TRANSPARENCY: Group = Group::tools("transparency", tr_noop("Transparency"), &[(ToolId::Transparency, Icon::Transparency)]);
@@ -98,17 +113,26 @@ const PEN: Group = Group::tools(
         (ToolId::Bspline, Icon::Bspline),
         (ToolId::ThreePointArc, Icon::ThreePointArc),
         (ToolId::TrimCrossings, Icon::Cut),
+        (ToolId::Knife, Icon::Knife),
+        (ToolId::VectorCrop, Icon::Crop),
         (ToolId::TrimJoin, Icon::TrimJoin),
         (ToolId::ExtendPath, Icon::ExtendPath),
         (ToolId::BlockShadow, Icon::BlockShadow),
+        (ToolId::Blur, Icon::Blur),
         (ToolId::Perspective, Icon::Perspective),
         (ToolId::SlideAnchor, Icon::SlideAnchor),
+        (ToolId::Width, Icon::VariableWidth),
         (ToolId::Polyline, Icon::Polyline),
         (ToolId::Smear, Icon::Smear),
         (ToolId::Smudge, Icon::Smudge),
         (ToolId::Smooth, Icon::Smooth),
         (ToolId::Twirl, Icon::Twirl),
         (ToolId::Attract, Icon::Attract),
+        (ToolId::Pucker, Icon::Pucker),
+        (ToolId::Bloat, Icon::Bloat),
+        (ToolId::Scallop, Icon::Scallop),
+        (ToolId::Crystallize, Icon::Crystallize),
+        (ToolId::Wrinkle, Icon::Wrinkle),
         (ToolId::Roughen, Icon::Roughen),
         (ToolId::Curvature, Icon::Curvature),
         (ToolId::Pencil, Icon::Pencil),
@@ -169,7 +193,7 @@ const BOARD_GROUPS: &[Group] = &[
 ];
 
 /// Return the last tool index remembered for a toolbar group, falling back to `default`.
-fn remembered(ui: &Ui, key: &str, default: ToolId) -> ToolId {
+pub(crate) fn remembered(ui: &Ui, key: &str, default: ToolId) -> ToolId {
     ui.data(|d| d.get_temp::<u8>(egui::Id::unique(("tb_last", key)))).and_then(|i| ToolId::ALL.get(i as usize).copied()).unwrap_or(default)
 }
 
@@ -202,7 +226,7 @@ fn drawing(app: &FigApp) -> bool {
 }
 
 /// The main toolbar's tool groups for the active file and mode.
-fn groups_for(app: &FigApp, board: bool) -> &'static [Group] {
+pub(crate) fn groups_for(app: &FigApp, board: bool) -> &'static [Group] {
     if board {
         BOARD_GROUPS
     } else if drawing(app) {

@@ -330,6 +330,8 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             ui.add_space(8.0);
             crate::board_bar::grid_settings(app, ui);
             ui.add_space(8.0);
+            display_overlay_prefs(app, ui, &prefs);
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(tr("Theme"));
                 for (l, c) in [(tr_noop("Light"), "view.themeLight"), (tr_noop("Dark"), "view.themeDark"), (tr_noop("System"), "view.themeSystem")] {
@@ -579,5 +581,66 @@ fn interface_size(app: &mut FigApp, ui: &mut egui::Ui, chosen: f64) {
             &[("size", &crate::ui_scale::percent(chosen as f32)), ("drawn", &crate::ui_scale::percent(app.ui.ui_scale.zoom))],
         );
         crate::widgets::label(ui, &note, t.text_secondary);
+    }
+}
+
+use egui::Ui;
+
+fn hex_to_srgba(hex: Option<&str>, fallback: egui::Color32) -> [u8; 4] {
+    hex.and_then(|s| figcraft_color::Color::from_hex(s))
+        .map(|c| [(c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8, (c.b * 255.0).round() as u8, (c.a * 255.0).round() as u8])
+        .unwrap_or_else(|| fallback.to_array())
+}
+
+fn srgba_to_hex(c: [u8; 4]) -> String {
+    format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+}
+
+fn display_overlay_prefs(app: &mut FigApp, ui: &mut Ui, prefs: &figcraft_engine::Prefs) {
+    let t = Tokens::get(ui.ctx());
+    ui.label(egui::RichText::new(tr("Display & Node Handles")).font(semibold(12.5)).color(t.text));
+    ui.add_space(4.0);
+
+    let mut anchor_sz = prefs.anchor_size;
+    let mut handle_sz = prefs.handle_size;
+    let mut bbox_w = prefs.bbox_stroke_width;
+    ui.horizontal(|ui| {
+        ui.label(tr("Node / anchor size"));
+        if ui.add(egui::DragValue::new(&mut anchor_sz).range(4.0..=16.0).speed(0.1).suffix(" px")).changed() {
+            app.run("pref.displayOverlay", json!({"anchorSize": anchor_sz}));
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("Handle size"));
+        if ui.add(egui::DragValue::new(&mut handle_sz).range(2.0..=10.0).speed(0.1).suffix(" px")).changed() {
+            app.run("pref.displayOverlay", json!({"handleSize": handle_sz}));
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("Bounding box width"));
+        if ui.add(egui::DragValue::new(&mut bbox_w).range(0.5..=4.0).speed(0.05).suffix(" px")).changed() {
+            app.run("pref.displayOverlay", json!({"bboxStrokeWidth": bbox_w}));
+        }
+    });
+
+    let fallback = crate::theme::canvas_accent(ui.ctx());
+    for (label, cur, key) in [
+        (tr("Anchor color"), prefs.anchor_color.as_deref(), "anchorColor"),
+        (tr("Handle color"), prefs.handle_color.as_deref(), "handleColor"),
+        (tr("Bounding box color"), prefs.bbox_color.as_deref(), "bboxColor"),
+    ] {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let mut rgba = hex_to_srgba(cur, fallback);
+            if ui.color_edit_button_srgba_unmultiplied(&mut rgba).changed() {
+                app.run("pref.displayOverlay", json!({ key: srgba_to_hex(rgba) }));
+            }
+            if cur.is_some() && crate::widgets::button(ui, tr("Reset"), false, true).clicked() {
+                app.run("pref.displayOverlay", json!({ key: null }));
+            }
+        });
+    }
+    if crate::widgets::button(ui, tr("Reset display preferences"), false, true).clicked() {
+        app.run("pref.displayOverlay", json!({"reset": true}));
     }
 }

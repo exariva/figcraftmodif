@@ -44,12 +44,21 @@ pub use state::State;
 /// The width a placed text file takes (a fixed width: the text wraps and the height follows).
 pub const PLACED_WIDTH: f64 = 320.0;
 
+/// The `plugin_data` key that marks a text box of the Universal text box tool (T32): such a box stays
+/// when it is empty, waiting for the file, and shows its "Import file" bar.
+pub const BOX_KEY: &str = "figcraft.textbox";
+
+/// Whether layer `id` is a text box of the Universal text box tool.
+pub fn is_text_box(doc: &Document, id: NodeId) -> bool {
+    doc.node(id).is_some_and(|n| n.plugin_data.contains_key(BOX_KEY))
+}
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec!(
             "text.importFile",
             "Place text file",
-            "{path | data (base64) | text, name? (with data or text: the file's name, which decides Markdown), x?, y?, width? (default 320), parent?, link? (default true with a path), mode? (formatted|source; formatted only for Markdown, which is its default), select? (default true)} → {id, name, linked, mode, lossy}",
+            "{path | data (base64) | text, name? (with data or text: the file's name, which decides Markdown), target? (a text layer that is already there: it takes the file and keeps its size and place), x?, y?, width? (default 320), parent?, link? (default true with a path), mode? (formatted|source; formatted only for Markdown, which is its default), select? (default true)} → {id, name, linked, mode, lossy}",
             true,
             import_file
         ),
@@ -62,7 +71,13 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         spec!("text.relinkFile", "Relink text file", "{ids?, path} (points the layers at another file and takes its text)", true, relink_file),
         spec!("text.unlinkFile", "Unlink text file", "{ids?} (the layers keep their text)", true, unlink_file),
-        spec!("text.linkMode", "Show linked text as", "{ids?, mode? (formatted|source; default: the other one)} (Markdown: styled text or its source)", true, link_mode),
+        spec!(
+            "text.linkMode",
+            "Show linked text as",
+            "{ids?, mode? (formatted|source; default: the other one)} (Markdown: styled text or its source)",
+            true,
+            link_mode
+        ),
         spec!(
             "textlink.status",
             "Linked text files",
@@ -212,6 +227,15 @@ fn import_file(s: &mut Session, p: &Value) -> Result<Value> {
     let mode = if markdown { mode } else { Mode::Source };
     let linking = path.is_some() && crate::params::boolean(p, "link").unwrap_or(true);
 
+    let id = if let Some(target) = opt_id(cmd, p, "target")? {
+        // A text box that is already there takes the file and keeps its size and place. Ending its
+        // edit first: a marked box stays when empty.
+        if s.ds()?.doc.node(target).and_then(|n| n.kind.text()).is_none() {
+            return Err(bad(cmd, format!("{target} is not a text layer")));
+        }
+        crate::textedit::end(s)?;
+        target
+    } else {
     // The layer, made the way `text.create` makes one (name, place, readable fill, undo, selection),
     // empty: its text comes in below, once, in its own style.
     let width = num_or(p, "width", PLACED_WIDTH);
@@ -231,7 +255,8 @@ fn import_file(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let create = find_command("text.create").ok_or_else(|| bad(cmd, "text.create is not available"))?;
     let made = (create.run)(s, &params)?;
-    let id = opt_id(cmd, &made, "id")?.ok_or_else(|| bad(cmd, "the text layer was not made"))?;
+    opt_id(cmd, &made, "id")?.ok_or_else(|| bad(cmd, "the text layer was not made"))?
+    };
 
     let dir = doc_dir(s.ds()?);
     let doc = s.ds_mut()?.doc_mut();
@@ -378,14 +403,8 @@ fn sync_one(cmd: &str, doc: &mut Document, id: NodeId, dir: Option<&Path>, path:
     let decoded = decode::decode(&bytes).map_err(|r| bad(cmd, format!("{}: {}", path.display(), r.message())))?;
     let mode = if model::is_markdown(&path) { mode.unwrap_or(old.mode) } else { Mode::Source };
     let local = set_content(doc, id, render(mode, decoded.text, &base))?;
-    let link = Link {
-        path: path.to_string_lossy().into_owned(),
-        rel: model::relative(dir, &path),
-        stamp,
-        hash: decode::fingerprint(&bytes),
-        local,
-        mode,
-    };
+    let link =
+        Link { path: path.to_string_lossy().into_owned(), rel: model::relative(dir, &path), stamp, hash: decode::fingerprint(&bytes), local, mode };
     model::write(doc.get_mut(id)?, &link);
     disk::probe(&path);
     Ok(decoded.lossy)
@@ -428,11 +447,8 @@ fn set_content(doc: &mut Document, id: NodeId, r: markdown::Rendered) -> Result<
 /// neither; a frame or group stands for the linked layers inside it.
 fn targets(cmd: &str, s: &Session, p: &Value) -> Result<Vec<NodeId>> {
     let ds = s.ds()?;
-    let asked: Vec<NodeId> = if get(p, "ids").is_some() || !ds.selection.is_empty() {
-        req_targets(cmd, s, p)?
-    } else {
-        index::links(ds).iter().map(|e| e.id).collect()
-    };
+    let asked: Vec<NodeId> =
+        if get(p, "ids").is_some() || !ds.selection.is_empty() { req_targets(cmd, s, p)? } else { index::links(ds).iter().map(|e| e.id).collect() };
     let linked = |id: NodeId| ds.doc.node(id).is_some_and(|n| n.kind.text().is_some() && n.plugin_data.contains_key(model::KEY));
     let mut out: Vec<NodeId> = Vec::new();
     for id in asked {

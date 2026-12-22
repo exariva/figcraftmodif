@@ -224,7 +224,9 @@ fn in_auto_layout_flow(doc: &Document, id: NodeId) -> bool {
     !n.child_layout.absolute && n.parent.and_then(|p| doc.node(p)).is_some_and(|p| p.layout.is_some())
 }
 
-/// What `roots` align to: one layer to its parent frame, several to their combined bounds.
+/// What `roots` align to: one layer to its parent frame, several to the **key object**
+/// (last selected object, CorelDRAW/TraceDraw style). Callers wanting the combined bounds
+/// can pass `target: "selection"`.
 fn align_target(doc: &Document, roots: &[NodeId]) -> Option<Rect> {
     match roots {
         [] => None,
@@ -235,7 +237,7 @@ fn align_target(doc: &Document, roots: &[NodeId]) -> Option<Rect> {
             }
             Some(doc.world_bounds(parent).unwrap_or_default())
         }
-        _ => Some(doc.bounds_of(roots).unwrap_or_default()),
+        [.., key] => doc.world_bounds(*key).or_else(|| doc.bounds_of(roots)),
     }
 }
 
@@ -253,10 +255,20 @@ fn align(s: &mut Session, p: &Value, a: Al) -> Result<Value> {
         return r;
     }
     let ids = req_targets("align", s, p)?;
+    let use_selection_bounds = string(p, "target").is_some_and(|t| t.eq_ignore_ascii_case("selection"));
     let doc = s.doc_mut()?;
     let ids = roots(doc, &ids);
-    let Some(target) = align_target(doc, &ids) else { return ok() };
+    let target = if use_selection_bounds && ids.len() > 1 {
+        doc.bounds_of(&ids)
+    } else {
+        align_target(doc, &ids)
+    };
+    let Some(target) = target else { return ok() };
+    let key = (!use_selection_bounds && ids.len() > 1).then(|| *ids.last().unwrap_or(&ids[0]));
     for i in ids {
+        if key == Some(i) {
+            continue;
+        }
         let Some(b) = doc.world_bounds(i) else { continue };
         let (dx, dy) = match a {
             Al::Left => (target.x0 - b.x0, 0.0),

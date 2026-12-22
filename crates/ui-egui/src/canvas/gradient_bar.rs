@@ -4,7 +4,7 @@
 
 use egui::{CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use figcraft_color::{Gradient, GradientEasing, GradientKind, Paint, SpreadMode};
-use figcraft_doc::MaskTarget;
+use figcraft_doc::{MaskPart, MaskTarget};
 use figcraft_engine::ToolId;
 
 use crate::FigApp;
@@ -38,7 +38,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
     let ease_w = if tool == ToolId::Gradient && active.is_some() { 12.0 + 96.0 + GAP } else { 0.0 };
     let opacity_w = if tool == ToolId::Transparency { 48.0 + 56.0 + GAP + 110.0 + GAP } else { 0.0 };
     // Apply to: a divider, the caption and the three chips (All, Fill, Stroke).
-    let apply_w = if tool == ToolId::Transparency { 12.0 + 52.0 + 32.0 + 34.0 + 50.0 + 3.0 * GAP } else { 0.0 };
+    let apply_w = if tool == ToolId::Transparency { 12.0 + 52.0 + 32.0 + 34.0 + 50.0 + 56.0 + 4.0 * GAP } else { 0.0 };
     let stop_w = if let Some((_, _, _, g)) = &active {
         let rem = if g.stops.len() > 2 { 56.0 + GAP } else { 0.0 };
         let extra = if tool == ToolId::Transparency { 56.0 + GAP + 44.0 + GAP } else { CELL + GAP };
@@ -159,16 +159,22 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
             );
             x += CELL + GAP;
 
-            // Apply to: what the mask being edited fades (new masks fade the same): the whole layer, only its
-            // fill, or only its stroke.
+            // Apply to: what the mask being edited fades (new masks fade the same). All is the whole layer; Fill,
+            // Stroke and Effects (the shadows it casts) are parts, each switched on or off, so any mix works.
             x = divider(ui, &t, x - GAP, cy);
             ui.painter().text(pos2(x, cy), egui::Align2::LEFT_CENTER, tr("Apply to"), crate::theme::regular(11.0), t.text);
             x += 52.0;
             let applies = app.session.transparency_target();
-            for (target, label, w) in [(MaskTarget::All, tr("All"), 32.0), (MaskTarget::Fill, tr("Fill"), 34.0), (MaskTarget::Stroke, tr("Stroke"), 50.0)] {
+            let chips = [
+                (None, tr("All"), 32.0),
+                (Some(MaskPart::Fill), tr("Fill"), 34.0),
+                (Some(MaskPart::Stroke), tr("Stroke"), 50.0),
+                (Some(MaskPart::Effects), tr("Effects"), 56.0),
+            ];
+            for (part, label, w) in chips {
                 let r = Rect::from_min_size(pos2(x, cy - CELL / 2.0), vec2(w, CELL));
-                let on = applies == target;
-                let resp = ui.interact(r, ui.scope_id().with(("trans_apply", target.id())), Sense::click()).on_hover_text(tr("Apply transparency to"));
+                let on = part.map_or(applies.is_all(), |p| applies.is_part(p));
+                let resp = ui.interact(r, ui.scope_id().with(("trans_apply", label)), Sense::click()).on_hover_text(tr("Apply transparency to"));
                 a11y::toggle(&resp, label, on);
                 if on {
                     ui.painter().rect_filled(r, CornerRadius::same(6), t.accent);
@@ -177,7 +183,8 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
                 }
                 ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::regular(11.5), if on { t.accent_on } else { t.text });
                 if resp.clicked() {
-                    app.run("tool.transparencyTarget", json!({"target": target.id()}));
+                    let next = part.map_or(MaskTarget::All, |p| applies.toggled(p));
+                    app.run("tool.transparencyTarget", json!({"target": next.id()}));
                 }
                 x += w + GAP;
             }

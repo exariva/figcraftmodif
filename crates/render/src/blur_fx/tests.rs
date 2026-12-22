@@ -101,14 +101,7 @@ fn a_ramp_is_sharp_at_its_start_and_soft_at_its_end() {
             set(&mut p, x, y, [255; 4]);
         }
     }
-    let b = BlurFx {
-        radius: 24.0,
-        start_radius: 0.0,
-        ramp: RampMode::Linear,
-        start: (0.5, 0.0),
-        end: (0.5, 1.0),
-        ..BlurFx::default()
-    };
+    let b = BlurFx { radius: 24.0, start_radius: 0.0, ramp: RampMode::Linear, start: (0.5, 0.0), end: (0.5, 1.0), ..BlurFx::default() };
     run(&mut p, &b);
     let fade = |y: u32| (0..w).filter(|x| (8..=247).contains(&alpha(&p, *x, y))).count();
     assert!(fade(2) <= 4, "sharp at the start, got {}", fade(2));
@@ -155,7 +148,7 @@ fn a_diamond_ramp_measures_with_corners_on_the_axes_not_a_circle() {
     let mut p = blank(128, 128);
     block(&mut p, 94, 64, 2);
     block(&mut p, 85, 85, 2);
-    let b = BlurFx { radius: 12.0, ramp: RampMode::Diamond, start: (0.5, 0.5), end: (0.8125, 0.5), ..BlurFx::default() };
+    let b = BlurFx { radius: 12.0, ramp: RampMode::Diamond, focus: 0.0, start: (0.5, 0.5), end: (0.8125, 0.5), ..BlurFx::default() };
     run(&mut p, &b);
     let (axis, diagonal) = (u16::from(alpha(&p, 94, 64)), u16::from(alpha(&p, 85, 85)));
     assert!(axis > diagonal + 8, "axis {axis}, diagonal {diagonal}");
@@ -208,6 +201,33 @@ fn a_lens_boost_lets_a_bright_spot_outweigh_the_dark() {
     run(&mut boosted, &BlurFx { kind: BlurKind::Lens, radius: 6.0, boost: 100.0, ..BlurFx::default() });
     let red = |p: &Pixmap| u16::from(p.data()[(20 * 41 + 23) * 4]);
     assert!(red(&boosted) > red(&flat) + 8, "{} against {}", red(&boosted), red(&flat));
+}
+
+#[test]
+fn the_gaussian_ramps_give_the_effects_blur_pixels() {
+    use figcraft_doc::{Blur, BlurEase, BlurType};
+    let mut edge = blank(64, 64);
+    for y in 0..64 {
+        for x in 0..32 {
+            set(&mut edge, x, y, [255; 4]);
+        }
+    }
+    for (ramp, kind) in [(RampMode::Linear, BlurType::Progressive), (RampMode::Radial, BlurType::Radial), (RampMode::Tilt, BlurType::Tilt)] {
+        let fx = BlurFx { radius: 10.0, start_radius: 1.0, ramp, ..BlurFx::default() };
+        let old = Blur {
+            radius: 10.0,
+            blur_type: kind,
+            start_radius: 1.0,
+            start: fx.start,
+            end: fx.end,
+            ease: BlurEase::Linear,
+            focus: fx.focus,
+        };
+        let (mut a, mut b) = (edge.clone(), edge.clone());
+        run(&mut a, &fx);
+        crate::blur::apply(&mut b, &old, (64.0, 64.0), Affine::IDENTITY, 1.0);
+        assert_eq!(a.data(), b.data(), "{ramp:?}");
+    }
 }
 
 #[test]

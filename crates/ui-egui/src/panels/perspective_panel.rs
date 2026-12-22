@@ -1,8 +1,8 @@
-//! The Perspective section of the right panel: shown while the Perspective tool is active with
-//! something selected, or when a selected layer has a live perspective. It has the same Edge, Amount
-//! and Slide as the tool's bar, the four corners of the plane as numbers (page pixels), and Reset and
-//! Release. Everything is worked out from the layer's original geometry, so any value can be changed
-//! again until Release makes the result permanent.
+//! The Perspective panel: a section of the Design tab (shown while the Perspective tool is active with
+//! something selected, or when a selected layer has a live perspective) and a docker. It has the same
+//! Edge, Amount and Slide as the tool's bar, the four corners of the plane as numbers (page pixels),
+//! and Reset and Release. Everything is worked out from the layer's original geometry, so any value can
+//! be changed again until Release makes the result permanent.
 
 use egui::{Id, Ui};
 use figcraft_doc::{Document, NodeId};
@@ -13,18 +13,19 @@ use serde_json::json;
 use crate::FigApp;
 use crate::i18n::tr;
 use crate::right::row;
+use crate::theme::Tokens;
 use crate::widgets::{self, FieldEdit, Lead};
 
 /// A number field `width` wide: the new value and whether it is final (typed or let go).
 fn number(ui: &mut Ui, id: (&str, usize), value: f64, suffix: &str, width: f32, step: f64) -> Option<(f64, bool)> {
-    match widgets::number_field(ui, Id::new(("perspective", id)), Lead::None, Some(value), suffix, width, step) {
+    match widgets::number_field(ui, Id::unique(("perspective", id)), Lead::None, Some(value), suffix, width, step) {
         Some(FieldEdit::Set(v)) => Some((v, true)),
         Some(FieldEdit::Scrub(v, done)) => Some((v, done)),
         None => None,
     }
 }
 
-/// The section. Returns whether it showed.
+/// The section of the Design tab. Returns whether it showed.
 pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) -> bool {
     if sel.is_empty() {
         return false;
@@ -33,8 +34,32 @@ pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
     if !live && app.session.tool.tool != ToolId::Perspective {
         return false;
     }
+    body(app, ui, doc, sel, false)
+}
+
+/// The panel as a docker: always shown, with what to do when nothing fits.
+pub(crate) fn docker(app: &mut FigApp, ui: &mut Ui) {
+    let sel = app.session.selection();
+    let Some(doc) = app.preview_document() else { return };
+    let t = Tokens::get(ui.ctx());
+    if sel.is_empty() {
+        ui.add_space(12.0);
+        widgets::label(ui, tr("Select a layer"), t.text_secondary);
+        return;
+    }
+    if !body(app, ui, &doc, &sel, true) {
+        ui.add_space(12.0);
+        widgets::label(ui, tr("Select a shape or a path."), t.text_secondary);
+    }
+}
+
+/// The controls. `docked`: the docker has its own title, so no header here.
+fn body(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], docked: bool) -> bool {
+    let live = sel.iter().any(|id| figcraft_engine::cmd::perspective::is_live(doc, *id));
     let Some((_, quad)) = figcraft_engine::cmd::perspective::plane_of(doc, sel) else { return false };
-    widgets::section_header(ui, tr("Perspective"), &[], false);
+    if !docked {
+        widgets::section_header(ui, tr("Perspective"), &[], false);
+    }
 
     // Edge, Amount and Slide: the same values as the tool's bar, kept between frames.
     let key = Id::unique("perspective_bar_values");

@@ -102,7 +102,7 @@ fn current<'a>(doc: &'a Document, st: &Panel) -> Option<&'a SwatchGroup> {
 
 /// A number field in a column `width` wide: the new value when it was edited.
 fn number(ui: &mut Ui, id: &str, value: f64, suffix: &str, width: f32, step: f64) -> Option<f64> {
-    match widgets::number_field(ui, Id::new(("swatches", id)), Lead::None, Some(value), suffix, width, step) {
+    match widgets::number_field(ui, Id::unique(("swatches", id)), Lead::None, Some(value), suffix, width, step) {
         Some(FieldEdit::Set(v) | FieldEdit::Scrub(v, _)) => Some(v),
         _ => None,
     }
@@ -150,7 +150,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
 
 fn body(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     let t = Tokens::get(ui.ctx());
-    let state_id = Id::new("swatches_panel_state");
+    let state_id = Id::unique("swatches_panel_state");
     let mut st: Panel = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
     palettes(app, ui, doc, &mut st);
     chips(app, ui, doc, sel, &mut st, &t);
@@ -224,8 +224,8 @@ fn editor(app: &mut FigApp, ui: &mut Ui, doc: &Document, st: &mut Panel) {
     let mut keep = true;
     widgets::sublabels(ui, tr("Name"), Some(tr("Color")));
     row(ui, 32.0, |ui| {
-        widgets::text_input(ui, Id::new(("swatches", "name")), &mut e.name, col, "");
-        widgets::text_input(ui, Id::new(("swatches", "hex")), &mut e.hex, col, "#RRGGBB");
+        widgets::text_input(ui, Id::unique(("swatches", "name")), &mut e.name, col, "");
+        widgets::text_input(ui, Id::unique(("swatches", "hex")), &mut e.hex, col, "#RRGGBB");
     });
     row(ui, 32.0, |ui| {
         if widgets::button(ui, tr("Save"), true, parse(&e.hex).is_some()).clicked() {
@@ -273,7 +273,7 @@ fn actions(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], st: &m
         let mut keep = true;
         row(ui, 32.0, |ui| {
             let w = (ui.available_width() - 72.0).max(60.0);
-            widgets::text_input(ui, Id::new(("swatches", "rename")), &mut text, w, &name);
+            widgets::text_input(ui, Id::unique(("swatches", "rename")), &mut text, w, &name);
             if widgets::button(ui, tr("OK"), true, !text.trim().is_empty()).clicked() {
                 app.run("swatch.renameGroup", json!({"group": group, "name": text}));
                 keep = false;
@@ -344,7 +344,7 @@ fn generator(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], st: 
         widgets::paint_swatch(ui.painter(), rect, &Paint::solid(base));
         ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0, t.border), StrokeKind::Inside);
         let w = (ui.available_width() - 8.0).max(60.0);
-        if widgets::text_input(ui, Id::new(("swatches", "base")), &mut st.base, w, "#RRGGBB").changed() && parse(&st.base).is_some() {
+        if widgets::text_input(ui, Id::unique(("swatches", "base")), &mut st.base, w, "#RRGGBB").changed() && parse(&st.base).is_some() {
             changed = true;
         }
     });

@@ -466,6 +466,33 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("view.snapGeometry", "Snap to geometry", "{on?}", false, |s, p| toggle(s, p, "view.snapGeometry")),
         spec!("view.snapObjects", "Snap to objects", "{on?}", false, |s, p| toggle(s, p, "view.snapObjects")),
         spec!("view.snapPixel", "Snap to pixel grid", "{on?}", false, |s, p| toggle(s, p, "view.snapPixel")),
+        spec!(
+            "view.snapMode",
+            "Snap target mode",
+            "{mode: node|midpoint|quadrant|center|intersection, on?}",
+            false,
+            |_, p| {
+                use crate::canvas::tools::snap_modes::{self, Mode};
+                let mode = string(p, "mode").ok_or_else(|| bad("view.snapMode", "missing `mode`"))?;
+                let m = match mode.to_ascii_lowercase().as_str() {
+                    "node" => Mode::Node,
+                    "midpoint" => Mode::Midpoint,
+                    "quadrant" => Mode::Quadrant,
+                    "center" | "centre" => Mode::Centre,
+                    "intersection" => Mode::Intersection,
+                    _ => return Err(bad("view.snapMode", "unknown `mode`")),
+                };
+                let next = boolean(p, "on").unwrap_or(!snap_modes::is_on(m));
+                snap_modes::set(m, next);
+                Ok(json!({
+                    "node": snap_modes::is_on(Mode::Node),
+                    "midpoint": snap_modes::is_on(Mode::Midpoint),
+                    "quadrant": snap_modes::is_on(Mode::Quadrant),
+                    "center": snap_modes::is_on(Mode::Centre),
+                    "intersection": snap_modes::is_on(Mode::Intersection),
+                }))
+            }
+        ),
         spec!("view.toggleUi", "Show/Hide UI", "{on?}", false, |s, p| flag(s, p, |v| &mut v.ui_hidden)),
         spec!(
             "view.minimize",
@@ -578,6 +605,49 @@ pub fn specs() -> Vec<CommandSpec> {
             |s, p| pref(s, p, |x| &mut x.wheel_steps_fields)
         ),
         spec!("pref.reduceMotion", "Reduce motion", "{on?}", false, |s, p| pref(s, p, |x| &mut x.reduce_motion)),
+        spec!(
+            "pref.displayOverlay",
+            "Overlay display preferences",
+            "{anchorSize?, handleSize?, bboxStrokeWidth?, anchorColor?, handleColor?, bboxColor?, reset?}",
+            false,
+            |s, p| {
+                if get(p, "reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    s.prefs.anchor_size = 7.0;
+                    s.prefs.handle_size = 3.5;
+                    s.prefs.bbox_stroke_width = 1.0;
+                    s.prefs.anchor_color = None;
+                    s.prefs.handle_color = None;
+                    s.prefs.bbox_color = None;
+                    return Ok(json!({"reset": true}));
+                }
+                if let Some(v) = get(p, "anchorSize").and_then(|v| v.as_f64()).filter(|v| v.is_finite()) {
+                    s.prefs.anchor_size = (v as f32).clamp(4.0, 16.0);
+                }
+                if let Some(v) = get(p, "handleSize").and_then(|v| v.as_f64()).filter(|v| v.is_finite()) {
+                    s.prefs.handle_size = (v as f32).clamp(2.0, 10.0);
+                }
+                if let Some(v) = get(p, "bboxStrokeWidth").and_then(|v| v.as_f64()).filter(|v| v.is_finite()) {
+                    s.prefs.bbox_stroke_width = (v as f32).clamp(0.5, 4.0);
+                }
+                if let Some(v) = get(p, "anchorColor") {
+                    s.prefs.anchor_color = v.as_str().map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned);
+                }
+                if let Some(v) = get(p, "handleColor") {
+                    s.prefs.handle_color = v.as_str().map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned);
+                }
+                if let Some(v) = get(p, "bboxColor") {
+                    s.prefs.bbox_color = v.as_str().map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned);
+                }
+                Ok(json!({
+                    "anchorSize": s.prefs.anchor_size,
+                    "handleSize": s.prefs.handle_size,
+                    "bboxStrokeWidth": s.prefs.bbox_stroke_width,
+                    "anchorColor": s.prefs.anchor_color,
+                    "handleColor": s.prefs.handle_color,
+                    "bboxColor": s.prefs.bbox_color,
+                }))
+            }
+        ),
         spec!(
             "pref.uiScale",
             "Interface size",
@@ -820,6 +890,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("tool.blockShadow", "Block shadow", "{}", false, |s, _| tool(s, ToolId::BlockShadow)),
         spec!("tool.perspective", "Perspective", "{}", false, |s, _| tool(s, ToolId::Perspective)),
         spec!("tool.slideAnchor", "Slide anchor along path", "{}", false, |s, _| tool(s, ToolId::SlideAnchor)),
+        spec!("tool.width", "Variable width", "{}", false, |s, _| tool(s, ToolId::Width)),
         spec!("tool.polyline", "Polyline", "{}", false, |s, _| tool(s, ToolId::Polyline)),
         spec!("tool.smear", "Smear", "{}", false, |s, _| tool(s, ToolId::Smear)),
         spec!("tool.smudge", "Smudge", "{}", false, |s, _| tool(s, ToolId::Smudge)),
@@ -847,6 +918,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("tool.curvature", "Curvature tool", "{}", false, |s, _| tool(s, ToolId::Curvature)),
         spec!("tool.pencil", "Pencil", "{}", false, |s, _| tool(s, ToolId::Pencil)),
         spec!("tool.text", "Text", "{}", false, |s, _| tool(s, ToolId::Text)),
+        spec!("tool.universalText", "Universal text box", "{}  draw a text field; its bar imports a .txt or .md into it", false, |s, _| tool(s, ToolId::UniversalText)),
         spec!("tool.textOnPath", "Text on a path", "{}  a click on a shape's or vector's path puts new text on it", false, |s, _| {
             tool(s, ToolId::TextOnPath)
         }),

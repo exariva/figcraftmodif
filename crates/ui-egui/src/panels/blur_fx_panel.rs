@@ -7,7 +7,7 @@
 //! [`kind_label`] and its arm in [`fields_of`] (the kind itself is in `figcraft_doc::blur_fx`).
 
 use egui::{Id, Ui};
-use figcraft_doc::blur_fx::{BlurFx, BlurKind, MAX_PINS, Pin, RampEase, RampMode};
+use figcraft_doc::blur_fx::{BlurFx, BlurKind, BlurMode, MAX_PINS, Pin, RampEase, RampMode};
 use figcraft_doc::{Document, NodeId};
 use serde_json::{Value, json};
 
@@ -29,6 +29,13 @@ fn kind_label(k: BlurKind) -> &'static str {
         BlurKind::Soften => tr("Soften"),
         BlurKind::Smooth => tr("Smooth"),
         BlurKind::Jagged => tr("Jagged edges"),
+    }
+}
+
+fn mode_label(m: BlurMode) -> &'static str {
+    match m {
+        BlurMode::Layer => tr("Layer blur"),
+        BlurMode::Background => tr("Background blur"),
     }
 }
 
@@ -90,14 +97,20 @@ fn fields_of(b: &BlurFx) -> Vec<Field> {
     let mut out = Vec::new();
     // Pins carry their own radii, so a Freeform ramp that has some has no single radius.
     let pinned = b.kind.uses_ramp() && b.ramp.uses_pins() && !b.pins.is_empty();
-    if b.kind.uses_radius() && !pinned {
+    let ramped = b.kind.uses_ramp() && b.ramp.has_line();
+    if ramped {
+        // As in the Effects blur panel: the two radii, the sharp side first. Linear is Start and
+        // End; the round and banded shapes are Inside and Outside.
+        let (first, second) = if b.ramp == RampMode::Linear { (tr("Start"), tr("End")) } else { (tr("Inside"), tr("Outside")) };
+        out.push(plain("start_radius", first, "startRadius", b.start_radius, "px", 1.0));
+        out.push(plain("radius", second, "radius", b.radius, "px", 1.0));
+    } else if b.kind.uses_radius() && !pinned {
         out.push(plain("radius", tr("Radius"), "radius", b.radius, "px", 1.0));
     }
     if b.kind.uses_boost() {
         out.push(plain("boost", tr("Highlights"), "boost", b.boost, "%", 1.0));
     }
-    if b.kind.uses_ramp() && b.ramp.has_line() {
-        out.push(plain("start_radius", tr("Start radius"), "startRadius", b.start_radius, "px", 1.0));
+    if ramped {
         if b.ramp.has_focus() {
             // Kept as a share (0..0.95) in the settings, shown in percent.
             out.push(Field {
@@ -149,7 +162,7 @@ fn send(app: &mut FigApp, sel: &[NodeId], key: &str, value: Value, scrub: Option
 /// A combo box over `items`, returning the one picked.
 fn pick<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, current: T, items: &[T], label: fn(T) -> &'static str) -> Option<T> {
     let mut chosen = None;
-    egui::ComboBox::from_id_salt(Id::new(("blur_fx", salt))).width((ui.available_width() - 16.0).max(80.0)).selected_text(label(current)).show_ui(
+    egui::ComboBox::from_id_salt(egui::IdSalt::new(("blur_fx", salt))).width((ui.available_width() - 16.0).max(80.0)).selected_text(label(current)).show_ui(
         ui,
         |ui| {
             for it in items {
@@ -255,6 +268,12 @@ pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
         ui.add_space(8.0);
         return true;
     };
+    // What it blurs: the layer itself, or what lies behind it.
+    row(ui, 32.0, |ui| {
+        if let Some(m) = pick(ui, "mode", b.mode, &BlurMode::ALL, mode_label) {
+            send(app, sel, "mode", json!(m), None);
+        }
+    });
     // The type, and for a Gaussian how its radius varies.
     row(ui, 32.0, |ui| {
         if let Some(k) = pick(ui, "kind", b.kind, &BlurKind::ALL, kind_label) {
@@ -301,6 +320,17 @@ pub(crate) fn section(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
             }
         });
     }
+    if b.kind.uses_ramp() && b.ramp.has_line() {
+        // As in the Effects blur panel: Flip swaps the two radii, Reset goes back to a uniform blur.
+        row(ui, 32.0, |ui| {
+            if widgets::button(ui, tr("Flip"), false, true).clicked() {
+                app.run("blurFx.set", json!({"ids": sel, "radius": b.start_radius, "startRadius": b.radius}));
+            }
+            if widgets::button(ui, tr("Reset"), false, true).clicked() {
+                send(app, sel, "ramp", json!(RampMode::Uniform), None);
+            }
+        });
+    }
     row(ui, 32.0, |ui| {
         let mut visible = b.visible;
         if ui.checkbox(&mut visible, tr("Visible")).changed() {
@@ -342,7 +372,7 @@ mod tests {
         assert_eq!(ids(free.clone()), ["radius"], "no pins: the plain radius");
         assert!(ids(BlurFx { pins: vec![Pin::default()], ..free }).is_empty(), "pins carry their own radii");
         for ramp in [RampMode::Angular, RampMode::Diamond] {
-            assert_eq!(ids(BlurFx { ramp, ..BlurFx::default() }), ["radius", "start_radius", "focus"], "{ramp:?}");
+            assert_eq!(ids(BlurFx { ramp, ..BlurFx::default() }), ["start_radius", "radius", "focus"], "{ramp:?}");
         }
     }
 
